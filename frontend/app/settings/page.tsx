@@ -1,7 +1,7 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useEffect, useState } from "react";
+import Link from "next/link";
 
 import { Card, IconSliders, btnCls } from "@/components/ui";
 import { ApiError, api } from "@/lib/api";
@@ -55,20 +55,13 @@ function formatPrice(m: Model) {
 
 type Me = {
   platform_quota: number;
-  feishu_bound?: boolean;
-  feishu_name?: string;
 };
 
 export default function SettingsPage() {
-  return (
-    <Suspense>
-      <SettingsBody />
-    </Suspense>
-  );
+  return <SettingsBody />;
 }
 
 function SettingsBody() {
-  const params = useSearchParams();
   const [data, setData] = useState<LlmSetting | null>(null);
   const [provider, setProvider] = useState("deepseek");
   const [model, setModel] = useState("deepseek-v4-flash");
@@ -79,25 +72,13 @@ function SettingsBody() {
   const [error, setError] = useState("");
   const [ok, setOk] = useState("");
   const [platformQuota, setPlatformQuota] = useState<number | null>(null);
-  const [me, setMe] = useState<Me | null>(null);
-  const [feishuBusy, setFeishuBusy] = useState(false);
-  const [feishuOn, setFeishuOn] = useState(false);
 
   useEffect(() => {
     api<Me>("/api/auth/me")
-      .then((row) => {
-        setPlatformQuota(row.platform_quota);
-        setMe(row);
-      })
+      .then((row) => setPlatformQuota(row.platform_quota))
       .catch(() => {});
-    api<{ enabled: boolean }>("/api/auth/feishu/config")
-      .then((d) => setFeishuOn(Boolean(d.enabled)))
-      .catch(() => setFeishuOn(false));
-    if (params.get("feishu") === "1") {
-      setOk("绑定成功");
-    }
     reloadSettings();
-  }, [params]);
+  }, []);
 
   function reloadSettings() {
     api<LlmSetting>("/api/settings/llm")
@@ -145,37 +126,11 @@ function SettingsBody() {
     setSaving(false);
   }
 
-  async function bindFeishu() {
-    setError("");
-    setFeishuBusy(true);
-    try {
-      const res = await api<{ authorize_url: string }>("/api/auth/feishu/start?mode=bind");
-      window.location.href = res.authorize_url;
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "无法开始飞书绑定");
-      setFeishuBusy(false);
-    }
-  }
-
-  async function unbindFeishu() {
-    setError("");
-    setOk("");
-    setFeishuBusy(true);
-    try {
-      const row = await api<Me>("/api/auth/feishu/unbind", { method: "POST" });
-      setMe(row);
-      setOk("已解除飞书绑定");
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "解绑失败");
-    }
-    setFeishuBusy(false);
-  }
-
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-5 px-6 py-8">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
-          模型设置
+          模型与端点
         </h1>
         <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
           选择服务商与模型，填入 API Key 即可使用；也支持自定义 OpenAI 兼容接口
@@ -218,27 +173,6 @@ function SettingsBody() {
           {ok}
         </div>
       )}
-
-      {feishuOn ? (
-        <Card id="feishu" className="flex flex-col gap-3 p-6">
-          <div className="text-sm font-semibold text-zinc-900 dark:text-zinc-50">飞书面试通道</div>
-          <p className="text-sm leading-6 text-zinc-500">
-            绑定后可在飞书中进行模拟面试。
-            {me?.feishu_bound ? ` 已绑定${me.feishu_name ? `（${me.feishu_name}）` : ""}。` : ""}
-          </p>
-          <div className="flex justify-end gap-2">
-            {me?.feishu_bound ? (
-              <button type="button" disabled={feishuBusy} onClick={() => void unbindFeishu()} className={btnCls("secondary")}>
-                {feishuBusy ? "处理中…" : "解除绑定"}
-              </button>
-            ) : (
-              <button type="button" disabled={feishuBusy} onClick={() => void bindFeishu()} className={btnCls("primary")}>
-                {feishuBusy ? "跳转中…" : "绑定飞书"}
-              </button>
-            )}
-          </div>
-        </Card>
-      ) : null}
 
       {!data ? (
         <div className="flex flex-1 items-center justify-center text-zinc-500">加载中…</div>
@@ -394,6 +328,13 @@ function SettingsBody() {
           </div>
         </Card>
       )}
+      {data ? (
+        <div className="flex justify-end">
+          <Link href="/interview/new" className={btnCls("primary")}>
+            开始面试 →
+          </Link>
+        </div>
+      ) : null}
     </div>
   );
 }

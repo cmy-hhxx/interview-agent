@@ -5,10 +5,9 @@ import { usePathname, useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
 
-import OnboardingModal from "@/components/OnboardingModal";
 import { FeedbackProvider, useFeedback } from "@/components/FeedbackProvider";
 import { ToastProvider } from "@/components/Toast";
-import { IconChart, IconChat, IconHistory, IconMic, IconReport, IconSliders, IconTarget, IconUpload, Logo } from "@/components/ui";
+import { IconMic, IconSliders, IconUpload, Logo } from "@/components/ui";
 import { ApiError, api, clearToken, getToken } from "@/lib/api";
 import { loadRememberedLogin } from "@/lib/auth-storage";
 import s from "./Workspace.module.css";
@@ -16,21 +15,14 @@ import s from "./Workspace.module.css";
 type NavItem = { href: string; label: string; icon: ReactNode };
 
 const NAV: NavItem[] = [
-  { href: "/dashboard", label: "工作台", icon: <IconTarget className="h-4.5 w-4.5" /> },
+  { href: "/settings", label: "模型设置", icon: <IconSliders className="h-4.5 w-4.5" /> },
   { href: "/interview/new", label: "开始面试", icon: <IconMic className="h-4.5 w-4.5" /> },
   { href: "/resume/upload", label: "简历管理", icon: <IconUpload className="h-4.5 w-4.5" /> },
-  { href: "/history", label: "面试记录", icon: <IconHistory className="h-4.5 w-4.5" /> },
-  { href: "/growth", label: "成长档案", icon: <IconChart className="h-4.5 w-4.5" /> },
-  { href: "/feishu", label: "飞书面试", icon: <IconChat className="h-4.5 w-4.5" /> },
-  { href: "/settings", label: "模型设置", icon: <IconSliders className="h-4.5 w-4.5" /> },
-  { href: "/usage", label: "用量查询", icon: <IconReport className="h-4.5 w-4.5" /> },
 ];
 
 function isNavActive(pathname: string, href: string) {
-  if (href === "/dashboard") return pathname === "/dashboard";
   if (href === "/resume/upload") return pathname.startsWith("/resume");
-  if (href === "/history") return pathname.startsWith("/history");
-  return pathname.startsWith(href);
+  return pathname === href || pathname.startsWith(href + "/");
 }
 
 const SIDE_NAV = NAV;
@@ -41,15 +33,6 @@ function usernameOf(): string | null {
     return localStorage.getItem("username");
   } catch {
     return null;
-  }
-}
-
-function isAdminOf(): boolean {
-  if (typeof window === "undefined") return false;
-  try {
-    return localStorage.getItem("is_admin") === "1";
-  } catch {
-    return false;
   }
 }
 
@@ -81,7 +64,6 @@ function AppShellInner({ children }: { children: ReactNode }) {
   const router = useRouter();
   const { openContact } = useFeedback();
   const [username, setUsername] = useState<string | null>(null);
-  const [isAdmin, setIsAdmin] = useState(false);
 
   useEffect(() => {
     if (pathname === "/" || pathname === "/login" || pathname === "/register") return;
@@ -95,9 +77,7 @@ function AppShellInner({ children }: { children: ReactNode }) {
       .then((me) => {
         if (!active || getToken() !== token) return;
         localStorage.setItem("username", me.username);
-        localStorage.setItem("is_admin", me.is_admin ? "1" : "0");
         setUsername(me.username);
-        setIsAdmin(Boolean(me.is_admin));
       })
       .catch((err) => {
         if (!active || getToken() !== token || !(err instanceof ApiError) || ![401, 403].includes(err.status)) return;
@@ -113,7 +93,7 @@ function AppShellInner({ children }: { children: ReactNode }) {
     clearToken();
     localStorage.removeItem("username");
     localStorage.removeItem("is_admin");
-    router.replace("/");
+    router.replace("/login");
   }
 
   const navItems = NAV;
@@ -121,7 +101,7 @@ function AppShellInner({ children }: { children: ReactNode }) {
   return (
     <div className={`app-canvas ${s.shell}`}>
         <div className="flex items-center justify-between border-b border-sky-100/80 bg-white/90 px-4 py-3 backdrop-blur md:hidden">
-          <Link href="/dashboard">
+          <Link href="/settings">
             <Logo size="sm" />
           </Link>
           <div className="flex items-center gap-3">
@@ -141,7 +121,7 @@ function AppShellInner({ children }: { children: ReactNode }) {
 
         <aside className="sticky top-0 hidden h-screen w-[248px] shrink-0 flex-col border-r border-sky-100/80 bg-white/85 px-4 py-6 backdrop-blur md:flex">
           <div className="px-2">
-            <Link href="/dashboard">
+            <Link href="/settings">
               <Logo size="sm" />
             </Link>
           </div>
@@ -172,14 +152,6 @@ function AppShellInner({ children }: { children: ReactNode }) {
               </div>
               <span className="min-w-0 truncate text-sm text-slate-600">{username ?? "…"}</span>
             </div>
-            {isAdmin ? (
-              <Link
-                href="/admin"
-                className="px-3 py-1.5 text-left text-sm text-slate-500 transition-colors hover:text-slate-900"
-              >
-                进入运维后台 →
-              </Link>
-            ) : null}
             <button
               type="button"
               onClick={logout}
@@ -210,7 +182,6 @@ function AppShellInner({ children }: { children: ReactNode }) {
         </nav>
 
         <main id="main-content" className={s.main}>{children}</main>
-        <OnboardingModal />
       </div>
   );
 }
@@ -222,10 +193,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
     loadRememberedLogin();
   }, []);
   const bare =
-    pathname === "/" ||
-    pathname === "/login" ||
-    pathname === "/register" ||
-    pathname.startsWith("/admin");
+    pathname === "/" || pathname === "/login" || pathname === "/register";
   const fullscreen = pathname.startsWith("/interview/") && pathname !== "/interview/new";
 
   if (bare || fullscreen) {

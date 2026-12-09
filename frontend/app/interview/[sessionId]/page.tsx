@@ -376,7 +376,7 @@ export default function ChatPage() {
     setQuitting(true);
     try {
       await api(`/api/interview/session/${sessionId}/abandon`, { method: "POST" });
-      window.location.assign("/dashboard");
+      window.location.assign("/settings");
     } catch (e) {
       setQuitting(false);
       alert(e instanceof Error ? e.message : "退出失败，请重试");
@@ -514,7 +514,7 @@ export default function ChatPage() {
       />
 
       <header className={s.topbar}>
-        <div className={s.topbarBrand}><Link href="/dashboard" aria-label="返回工作台"><Logo size="sm" /></Link><span className={s.topbarDivider} /><Link href="/dashboard" className={s.backLink}>← 工作台</Link></div>
+        <div className={s.topbarBrand}><Link href="/settings" aria-label="返回设置"><Logo size="sm" /></Link><span className={s.topbarDivider} /><Link href="/settings" className={s.backLink}>← 设置</Link></div>
         <div className={s.topbarTitle}><span className={s.liveDot} /><span>{!info ? "正在连接面试" : isAbandoned ? "已中途退出" : isFinalizingStage ? "正在生成报告" : isActive ? "面试进行中" : "面试已结束"}</span><span className={s.roundText}>{info ? `${info.rounds_used} / ${info.total_rounds} 已作答` : ""}</span></div>
         <div className={s.topbarActions}>{isActive && <button type="button" onClick={quitInterview} disabled={quitting || sending || streaming || Boolean(info?.processing)}>{quitting ? "退出中…" : "中途退出"}</button>}<Link href="/interview/new">新建面试</Link></div>
       </header>

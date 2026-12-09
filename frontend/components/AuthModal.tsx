@@ -100,7 +100,7 @@ export default function AuthModal({
       setPassword("");
       onClose();
       if (onLoggedIn) onLoggedIn();
-      else router.push("/dashboard");
+      else router.push("/settings");
     } catch (err) {
       setError(err instanceof Error ? err.message : mode === "login" ? "登录失败" : "注册失败");
     } finally {

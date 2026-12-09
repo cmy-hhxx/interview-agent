@@ -11,7 +11,7 @@ function LoginBody() {
   const [open, setOpen] = useState(true);
 
   useEffect(() => {
-    if (getToken()) router.replace("/dashboard");
+    if (getToken()) router.replace("/settings");
   }, [router]);
 
   return (

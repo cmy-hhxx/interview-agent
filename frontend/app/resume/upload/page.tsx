@@ -1,6 +1,5 @@
 ﻿"use client";
 
-import SectionTabs from "@/components/SectionTabs";
 
 import { useEffect, useRef, useState } from "react";
 
@@ -224,12 +223,6 @@ export default function UploadPage() {
             上传、管理与分析简历，作为面试官的提问依据
           </p>
         </div>
-        <SectionTabs
-          items={[
-            { href: "/resume/upload", label: "简历管理" },
-            { href: "/resume/review", label: "简历复盘" },
-          ]}
-        />
       </div>
 
       <div

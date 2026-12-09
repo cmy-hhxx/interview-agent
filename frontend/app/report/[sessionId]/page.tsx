@@ -573,7 +573,7 @@ export default function ReportPage() {
           再来一场
         </Link>
         <Link
-          href="/dashboard"
+          href="/settings"
           className="rounded-xl border border-zinc-200 bg-white px-6 py-2.5 text-sm text-zinc-600 transition hover:bg-zinc-50"
         >
           返回首页
