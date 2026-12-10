@@ -158,13 +158,6 @@ export default function ResumePreviewModal({
 
   if (!open || resumeId == null) return null;
 
-  const subtitle =
-    mode === "image"
-      ? pages > 0
-        ? `PDF 预览 · 第 ${pageNo} / ${pages} 页`
-        : "PDF 预览"
-      : "文本预览";
-
   return (
     <div
       className="fixed inset-0 z-[75] flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-sm"
@@ -176,11 +169,9 @@ export default function ResumePreviewModal({
       >
         <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-5 py-4">
           <div className="min-w-0">
-            <p className="text-xs font-medium tracking-[0.14em] text-sky-700">RESUME PREVIEW</p>
             <h2 className="mt-1 truncate text-lg font-semibold tracking-tight text-slate-900">
               {filename || "简历预览"}
             </h2>
-            <p className="mt-1 text-sm text-slate-500">{subtitle}</p>
           </div>
           <div className="flex shrink-0 items-center gap-2">
             {hasFile ? (
@@ -242,7 +233,6 @@ export default function ResumePreviewModal({
           ) : (
             <div className="flex h-full flex-col items-center justify-center gap-2 px-6 text-center">
               <p className="text-sm font-medium text-red-600">{error || "无法预览"}</p>
-              <p className="text-xs text-slate-400">可重新上传一份 PDF 后再试</p>
             </div>
           )}
 

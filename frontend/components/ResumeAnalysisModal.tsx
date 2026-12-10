@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 
 import { useToast } from "@/components/Toast";
-import { Badge, IconSparkles, btnCls } from "@/components/ui";
+import { Badge, btnCls } from "@/components/ui";
 import { API_BASE } from "@/lib/api";
 
 export type ResumeAnalysis = {
@@ -25,14 +25,12 @@ const SECTIONS: { key: keyof ResumeAnalysis; title: string }[] = [
 export default function ResumeAnalysisModal({
   open,
   resumeId,
-  filename,
   analysis,
   loading,
   onClose,
 }: {
   open: boolean;
   resumeId: number | null;
-  filename: string;
   analysis: ResumeAnalysis | null;
   loading?: boolean;
   onClose: () => void;
@@ -97,14 +95,9 @@ export default function ResumeAnalysisModal({
       >
         <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-5 py-4">
           <div className="min-w-0">
-            <div className="flex items-center gap-2 text-sky-700">
-              <IconSparkles className="h-4 w-4 shrink-0" />
-              <span className="text-xs font-medium tracking-[0.14em]">RESUME ANALYSIS</span>
-            </div>
             <h2 className="mt-1 truncate text-lg font-semibold tracking-tight text-slate-900">
               简历分析报告
             </h2>
-            <p className="mt-0.5 truncate text-xs text-slate-400">{filename}</p>
           </div>
           <button
             type="button"

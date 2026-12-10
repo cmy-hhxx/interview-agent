@@ -392,7 +392,6 @@ export default function UploadPage() {
       <ResumeAnalysisModal
         open={analysisOpen}
         resumeId={selected?.id ?? null}
-        filename={selected?.filename ?? ""}
         analysis={analysis}
         loading={analyzing}
         onClose={() => setAnalysisOpen(false)}

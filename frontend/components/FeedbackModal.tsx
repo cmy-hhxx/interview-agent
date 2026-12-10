@@ -90,17 +90,9 @@ export default function FeedbackModal({ mode, open, onClose, onSubmitted }: Prop
         className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-sky-100 bg-white shadow-2xl shadow-sky-900/10"
       >
         <div className="border-b border-sky-50 px-6 py-5">
-          <p className="text-xs font-medium tracking-[0.16em] text-sky-700">
-            {isContact ? "CONTACT" : "FEEDBACK"}
-          </p>
           <h2 id="feedback-modal-title" className="mt-1 text-xl font-semibold text-slate-900">
             {isContact ? "意见反馈" : "愿意给我们一点意见吗？"}
           </h2>
-          <p className="mt-2 text-sm leading-6 text-slate-500">
-            {isContact
-              ? "内测阶段欢迎直接留言，也可以通过下方方式找到我。"
-              : "你已完成 2 场模拟面试，花 1 分钟说说感受，会帮我们做得更好。"}
-          </p>
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
@@ -157,11 +149,6 @@ export default function FeedbackModal({ mode, open, onClose, onSubmitted }: Prop
                 onChange={(e) => setContent(e.target.value)}
                 rows={5}
                 maxLength={4000}
-                placeholder={
-                  isContact
-                    ? "描述你遇到的问题或建议，越具体越好…"
-                    : "整体体验如何？哪里好用、哪里想改进？"
-                }
                 className="mt-1.5 w-full resize-y rounded-xl border border-slate-200 px-3 py-2.5 text-sm leading-6 text-slate-800 outline-none focus:border-sky-400 focus:ring-2 focus:ring-sky-500/20"
               />
             </label>
@@ -174,7 +161,6 @@ export default function FeedbackModal({ mode, open, onClose, onSubmitted }: Prop
                   value={contact}
                   onChange={(e) => setContact(e.target.value)}
                   maxLength={256}
-                  placeholder="微信 / 邮箱，方便回访"
                   className="mt-1.5 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm text-slate-800 outline-none focus:border-sky-400 focus:ring-2 focus:ring-sky-500/20"
                 />
               </label>

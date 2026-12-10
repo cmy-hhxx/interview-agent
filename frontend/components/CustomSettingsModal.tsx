@@ -2,8 +2,6 @@
 
 import { useEffect } from "react";
 
-import { IconSliders } from "@/components/ui";
-
 export type DedupScope = "none" | "last5" | "last10" | "all";
 
 export type CustomSettings = {
@@ -14,11 +12,11 @@ export type CustomSettings = {
   reviewMode: boolean;
 };
 
-const DEDUP_OPTIONS: { value: DedupScope; label: string; desc: string }[] = [
-  { value: "all", label: "永久去重（全部历史）", desc: "默认：与全部历史场次问法去重，换句重复也拦" },
-  { value: "last10", label: "近 10 场不重复问法", desc: "同知识点可再考，避开近 10 场已问过的问法" },
-  { value: "last5", label: "近 5 场不重复问法", desc: "同知识点可再考，避开近 5 场已问过的问法" },
-  { value: "none", label: "允许重复", desc: "不限制与历史问法撞车" },
+const DEDUP_OPTIONS: { value: DedupScope; label: string }[] = [
+  { value: "all", label: "永久去重（全部历史）" },
+  { value: "last10", label: "近 10 场不重复问法" },
+  { value: "last5", label: "近 5 场不重复问法" },
+  { value: "none", label: "允许重复" },
 ];
 
 export function countActiveCustom(s: CustomSettings, mode: string): number {
@@ -70,12 +68,7 @@ export default function CustomSettingsModal({
       >
         <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-5 py-4">
           <div className="min-w-0">
-            <div className="flex items-center gap-2 text-sky-700">
-              <IconSliders className="h-4 w-4 shrink-0" />
-              <span className="text-xs font-medium tracking-[0.14em]">CUSTOM</span>
-            </div>
             <h2 className="mt-1 text-lg font-semibold tracking-tight text-slate-900">自定义设置</h2>
-            <p className="mt-0.5 text-xs text-slate-400">进阶选项，默认即可开练；改完点完成即可。</p>
           </div>
           <button
             type="button"
@@ -104,7 +97,6 @@ export default function CustomSettingsModal({
             />
             <div className="mt-1 flex justify-between text-[11px] text-slate-400">
               <span>4 · 快速</span>
-              <span>含追问，主问题约 60-70%</span>
               <span>20 · 深度</span>
             </div>
           </section>
@@ -117,12 +109,8 @@ export default function CustomSettingsModal({
               value={value.practiceFocus}
               onChange={(e) => patch({ practiceFocus: e.target.value.slice(0, 500) })}
               rows={3}
-              placeholder="例如：缓存一致性、高并发读链路；与岗位 JD 一样只用于题库加权召回"
               className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-sky-400 focus:ring-2 focus:ring-sky-500/20"
             />
-            <p className="mt-1.5 text-[11px] leading-4 text-slate-400">
-              不会整段写入规划 Prompt；开练页粘贴 JD 时与此合并加权。
-            </p>
           </section>
 
           <section>
@@ -146,11 +134,6 @@ export default function CustomSettingsModal({
                 />
                 <span className="min-w-0">
                   <span className="block text-sm font-medium text-slate-900">去掉算法环节</span>
-                  <span className="mt-0.5 block text-xs leading-5 text-slate-500">
-                    {mode === "full"
-                      ? "全流程中不插入编码题，只保留项目 / 八股 / HR"
-                      : "仅全流程混合面可用"}
-                  </span>
                 </span>
               </label>
 
@@ -169,9 +152,6 @@ export default function CustomSettingsModal({
                 />
                 <span className="min-w-0">
                   <span className="block text-sm font-medium text-slate-900">复习模式</span>
-                  <span className="mt-0.5 block text-xs leading-5 text-slate-500">
-                    根据成长档案短板优先复盘薄弱主题（有历史报告时生效）
-                  </span>
                 </span>
               </label>
             </div>
@@ -194,7 +174,6 @@ export default function CustomSettingsModal({
                     }`}
                   >
                     <div className="text-sm font-medium text-slate-900">{opt.label}</div>
-                    <div className="mt-0.5 text-xs text-slate-500">{opt.desc}</div>
                   </button>
                 );
               })}
