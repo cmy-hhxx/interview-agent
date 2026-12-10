@@ -146,12 +146,6 @@ def enqueue_llm_filtered_hits(
                 lane,
                 session_id,
             )
-            try:
-                from app.services.feishu_notify import maybe_notify_tag_mismatch_batch
-
-                maybe_notify_tag_mismatch_batch(db)
-            except Exception as exc:  # noqa: BLE001
-                logger.warning("tag_mismatch feishu alert skipped: %s", exc)
     except Exception:
         db.rollback()
         raise

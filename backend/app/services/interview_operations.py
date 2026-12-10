@@ -1,4 +1,4 @@
-"""Short-transaction command claims shared by HTTP/SSE/WS/code/Feishu.
+"""Short-transaction command claims shared by HTTP/SSE/WS/code.
 
 No database row lock is held during model execution. A persisted claim prevents
 concurrent work; SQLAlchemy versioning fences an expired worker's final commit.

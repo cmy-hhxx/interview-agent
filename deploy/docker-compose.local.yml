@@ -4,5 +4,4 @@ services:
     environment:
       APP_ENV: development
       DEBUG: "false"
-      FEISHU_WS_ENABLED: "false"
       CODE_RUNNER_BACKEND: local

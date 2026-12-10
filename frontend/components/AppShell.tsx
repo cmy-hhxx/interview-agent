@@ -4,7 +4,6 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 
-import { FeedbackProvider, useFeedback } from "@/components/FeedbackProvider";
 import { ToastProvider } from "@/components/Toast";
 import { IconMic, IconSliders, IconUpload, Logo } from "@/components/ui";
 import s from "./Workspace.module.css";
@@ -24,32 +23,8 @@ function isNavActive(pathname: string, href: string) {
 
 const SIDE_NAV = NAV;
 
-function IconMail({ className = "h-4 w-4" }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="1.8">
-      <rect x="3" y="5" width="18" height="14" rx="2" />
-      <path d="m3 7 9 6 9-6M3 17l6.5-5M21 17l-6.5-5" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
-function SidebarFeedbackButton() {
-  const { openContact } = useFeedback();
-  return (
-    <button
-      type="button"
-      onClick={openContact}
-      className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm text-slate-600 transition-colors hover:bg-sky-50/70 hover:text-slate-900"
-    >
-      <IconMail className="h-4.5 w-4.5" />
-      意见反馈
-    </button>
-  );
-}
-
 function AppShellInner({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const { openContact } = useFeedback();
   const navItems = NAV;
 
   return (
@@ -58,16 +33,6 @@ function AppShellInner({ children }: { children: ReactNode }) {
           <Link href="/settings">
             <Logo size="sm" />
           </Link>
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={openContact}
-              className="text-slate-500"
-              aria-label="意见反馈"
-            >
-              <IconMail className="h-5 w-5" />
-            </button>
-          </div>
         </div>
 
         <aside className="sticky top-0 hidden h-screen w-[248px] shrink-0 flex-col border-r border-sky-100/80 bg-white/85 px-4 py-6 backdrop-blur md:flex">
@@ -94,7 +59,6 @@ function AppShellInner({ children }: { children: ReactNode }) {
                 </Link>
               );
             })}
-            <SidebarFeedbackButton />
           </nav>
         </aside>
 
@@ -137,9 +101,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <ToastProvider>
-      <FeedbackProvider>
-        <AppShellInner>{children}</AppShellInner>
-      </FeedbackProvider>
+      <AppShellInner>{children}</AppShellInner>
     </ToastProvider>
   );
 }

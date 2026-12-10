@@ -10,14 +10,20 @@ class Settings(BaseSettings):
     jwt_algorithm: str = "HS256"
     jwt_expire_days: int = 7
     database_url: str = "sqlite:///./data/face_agent.db"
+
+    # 模型服务商：opencode-go（默认）与 deepseek 官方
+    opencode_go_api_key: str = ""
+    opencode_go_base_url: str = "https://opencode.ai/inference/go/openai/v1"
+    opencode_go_model: str = "deepseek-v4.1-flash"
     deepseek_api_key: str = ""
     deepseek_base_url: str = "https://api.deepseek.com"
     deepseek_model: str = "deepseek-v4-flash"
+    default_llm_provider: str = "opencode-go"
+    default_llm_model: str = ""  # 空=使用所选 provider 的 OPENCODE_GO_MODEL / DEEPSEEK_MODEL
+
     whisper_model: str = "small"  # tiny | base | small（越大越准越慢；上传兜底用）
     # 空=开发开、生产关；true/false 强制覆盖（云端先下掉语音）
     voice_enabled: str = ""
-    admin_usernames: str = ""  # 仅保留用户名，禁止公开注册；授权使用 app.manage_admin
-    default_platform_quota: int = 3  # 新用户平台 Key 试用面试次数
     # 逗号分隔；生产经 Nginx 同源时可留空
     cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
     public_origin: str = ""  # 可选：单个对外域名，自动并入 CORS
@@ -56,26 +62,6 @@ class Settings(BaseSettings):
     # auto：生产使用隔离容器，开发仅运行本地受信任代码。
     code_runner_backend: str = "auto"  # auto | docker | local | disabled
     code_runner_image: str = "deepask-code-runner:local"
-
-    # 飞书运维告警（群机器人 Webhook）
-    feishu_webhook_url: str = ""
-    feishu_webhook_secret: str = ""  # 自定义机器人「签名校验」secret；未开启可留空
-    feishu_tag_mismatch_batch: int = 10  # 错标 pending 每满 N 条发一批报告
-    # 飞书私聊面试通道（lark-cli bot）：ou_open_id:深问用户名，逗号分隔（可选兜底）
-    feishu_bind_users: str = ""
-    feishu_skip_coding: bool = True
-    # 事件订阅 Webhook（Verification Token / Encrypt Key，开放平台「事件订阅」里复制）
-    feishu_verification_token: str = ""
-    feishu_encrypt_key: str = ""
-    # 网页飞书应用（自建应用 App ID / Secret）
-    feishu_app_id: str = ""
-    feishu_app_secret: str = ""
-    # 生产默认在网页 backend 内用官方长连接收私聊；改开放平台 Webhook 后可关
-    feishu_ws_enabled: bool = True
-
-    # 飞书运维告警（冷却秒数、流量 RPM 阈值；0=关闭流量告警）
-    alert_cooldown_seconds: int = 600
-    alert_rpm_threshold: int = 180
 
     model_config = SettingsConfigDict(
         env_file=".env",

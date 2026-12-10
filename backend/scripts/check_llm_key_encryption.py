@@ -47,7 +47,7 @@ class KeyEncryptionTests(unittest.TestCase):
         with patch.object(manager.settings, "jwt_secret", PUBLIC_TEST_SECRETS["plus_and_slash"]):
             self.assertEqual(manager.decrypt_key(LEGACY_TOKEN), "sk-public-legacy-fixture")
 
-    def test_invalid_or_wrong_secret_ciphertext_does_not_fall_back_to_platform(self):
+    def test_invalid_or_wrong_secret_ciphertext_does_not_fall_back_to_env_key(self):
         with patch.object(manager.settings, "jwt_secret", PUBLIC_TEST_SECRETS["neither"]):
             for encrypted in ("not-a-fernet-token", LEGACY_TOKEN):
                 with self.subTest(encrypted=encrypted), self.assertRaises(HTTPException) as raised:
@@ -81,16 +81,33 @@ class LlmSettingsTests(unittest.TestCase):
         app.dependency_overrides[get_db] = test_db
         self.client = self.enterContext(TestClient(app, raise_server_exceptions=False))
 
+    def test_default_setting_is_opencode_go(self):
+        loaded = self.client.get("/api/settings/llm")
+        self.assertEqual(loaded.status_code, 200, loaded.text)
+        body = loaded.json()
+        self.assertEqual(body["provider"], "opencode-go")
+        self.assertEqual(body["model"], "deepseek-v4.1-flash")
+        self.assertTrue(body["use_default"])
+
+    def test_resolve_uses_provider_env_key_and_errors_without_one(self):
+        with patch.object(manager.settings, "opencode_go_api_key", "sk-public-env-key"):
+            resolved = manager.resolve_llm_config("", "", "", True)
+            self.assertEqual(resolved["provider"], "opencode-go")
+            self.assertEqual(resolved["api_key"], "sk-public-env-key")
+        with patch.object(manager.settings, "opencode_go_api_key", ""):
+            with self.assertRaises(HTTPException) as raised:
+                manager.resolve_llm_config("", "", "", True)
+            self.assertEqual(raised.exception.status_code, 409)
+            self.assertIn("OPENCODE_GO_API_KEY", str(raised.exception.detail))
+
     def test_save_read_resolve_and_clear_key(self):
         for encoding, secret in PUBLIC_TEST_SECRETS.items():
-            for provider in ("deepseek", "custom"):
+            for provider in ("deepseek", "opencode-go"):
                 with self.subTest(encoding=encoding, provider=provider), patch.object(
                     manager.settings, "jwt_secret", secret
                 ):
                     plain = f"sk-public-test-{encoding}-{provider}"
                     payload = {"provider": provider, "api_key": plain}
-                    if provider == "custom":
-                        payload.update(custom_base_url="https://example.com/v1", custom_model="test-model")
 
                     saved = self.client.put("/api/settings/llm", json=payload)
                     self.assertEqual(saved.status_code, 200, saved.text)
@@ -106,7 +123,6 @@ class LlmSettingsTests(unittest.TestCase):
                         self.assertEqual(setting.is_default, 0)
                         resolved = manager.resolve_llm_config(
                             setting.provider, setting.model, encrypted, bool(setting.is_default),
-                            setting.custom_base_url, setting.custom_model,
                         )
                     self.assertEqual(resolved["api_key"], plain)
                     self.assertEqual(resolved["provider"], provider)
@@ -123,14 +139,14 @@ class LlmSettingsTests(unittest.TestCase):
                     payload["api_key"] = ""
                     cleared = self.client.put("/api/settings/llm", json=payload)
                     self.assertEqual(cleared.status_code, 200, cleared.text)
-                    # A keyless custom endpoint must remain custom, not use the platform key.
-                    self.assertEqual(cleared.json()["use_default"], provider != "custom")
+                    # Empty user key falls back to the provider's server-side env key.
+                    self.assertTrue(cleared.json()["use_default"])
                     with self.sessions() as db:
                         setting = db.scalars(
                             select(UserLlmSetting).where(UserLlmSetting.user_id == self.user_id)
                         ).one()
                         self.assertEqual(setting.api_key_encrypted, "")
-                        self.assertEqual(bool(setting.is_default), provider != "custom")
+                        self.assertTrue(bool(setting.is_default))
 
 
 if __name__ == "__main__":

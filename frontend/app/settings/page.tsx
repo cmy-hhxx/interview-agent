@@ -20,7 +20,9 @@ type Model = {
 type Provider = {
   id: string;
   name: string;
+  base_url?: string;
   key_prefix?: string;
+  key_hint?: string;
   note?: string;
   models: Model[];
 };
@@ -30,9 +32,30 @@ type LlmSetting = {
   model: string;
   use_default: boolean;
   catalog_version?: number;
+  catalog_updated?: string;
   providers: Provider[];
-  custom_base_url?: string;
-  custom_model?: string;
+};
+
+type UsageRow = {
+  session_id: number;
+  provider: string;
+  model: string;
+  call_count: number;
+  input_tokens: number;
+  output_tokens: number;
+  cost_yuan: number;
+  created_at: string;
+  target_role?: string;
+  target_company?: string;
+  status?: string;
+};
+
+type Usage = {
+  total_input_tokens: number;
+  total_output_tokens: number;
+  total_cost_yuan: number;
+  session_count: number;
+  recent: UsageRow[];
 };
 
 const INPUT_CLS =
@@ -49,9 +72,11 @@ function formatPrice(m: Model) {
   return text;
 }
 
-type Me = {
-  platform_quota: number;
-};
+function formatTokens(n: number) {
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2)}M`;
+  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}K`;
+  return String(n);
+}
 
 export default function SettingsPage() {
   return <SettingsBody />;
@@ -59,22 +84,24 @@ export default function SettingsPage() {
 
 function SettingsBody() {
   const [data, setData] = useState<LlmSetting | null>(null);
-  const [provider, setProvider] = useState("deepseek");
-  const [model, setModel] = useState("deepseek-v4-flash");
+  const [usage, setUsage] = useState<Usage | null>(null);
+  const [provider, setProvider] = useState("opencode-go");
+  const [model, setModel] = useState("deepseek-v4.1-flash");
   const [apiKey, setApiKey] = useState("");
-  const [customBaseUrl, setCustomBaseUrl] = useState("");
-  const [customModel, setCustomModel] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [ok, setOk] = useState("");
-  const [platformQuota, setPlatformQuota] = useState<number | null>(null);
 
   useEffect(() => {
-    api<Me>("/api/auth/me")
-      .then((row) => setPlatformQuota(row.platform_quota))
-      .catch(() => {});
     reloadSettings();
+    loadUsage();
   }, []);
+
+  function loadUsage() {
+    api<Usage>("/api/settings/usage")
+      .then(setUsage)
+      .catch(() => {});
+  }
 
   function reloadSettings() {
     api<LlmSetting>("/api/settings/llm")
@@ -82,8 +109,6 @@ function SettingsBody() {
         setData(d);
         setProvider(d.provider);
         setModel(d.model);
-        setCustomBaseUrl(d.custom_base_url ?? "");
-        setCustomModel(d.custom_model ?? (d.provider === "custom" ? d.model : ""));
       })
       .catch((e) => {
         setError(e instanceof Error ? e.message : "加载失败");
@@ -101,17 +126,12 @@ function SettingsBody() {
     try {
       const res = await api<LlmSetting>("/api/settings/llm", {
         method: "PUT",
-        body: JSON.stringify({
-          provider,
-          model: provider === "custom" ? customModel : model,
-          api_key: apiKey,
-          custom_base_url: customBaseUrl,
-          custom_model: customModel,
-        }),
+        body: JSON.stringify({ provider, model, api_key: apiKey }),
       });
       setData(res);
       setApiKey("");
-      setOk(res.use_default ? "已切换为系统默认模型" : "已保存，后续面试将使用你的模型");
+      setOk(res.use_default ? "已保存，将使用服务端环境 Key" : "已保存，后续面试将使用你的模型");
+      loadUsage();
     } catch (e) {
       setError(e instanceof Error ? e.message : "保存失败");
     }
@@ -125,26 +145,6 @@ function SettingsBody() {
           模型与端点
         </h1>
       </div>
-
-      {platformQuota != null && (
-        <div
-          className={`rounded-xl border px-4 py-3 text-sm ${
-            platformQuota > 0
-              ? "border-sky-200 bg-sky-50 text-sky-800"
-              : "border-amber-200 bg-amber-50 text-amber-800"
-          }`}
-        >
-          {platformQuota > 0 ? (
-            <>
-              平台试用剩余 <strong>{platformQuota}</strong> 场
-            </>
-          ) : (
-            <>
-              平台试用已用完。请在下方填写自己的 API Key，或联系管理员发放额度后继续使用系统默认模型。
-            </>
-          )}
-        </div>
-      )}
 
       {error && (
         <div className="animate-fade-in rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-600 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-400">
@@ -171,7 +171,7 @@ function SettingsBody() {
               </div>
               <div className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
                 {data.use_default
-                  ? "使用系统默认模型（DeepSeek V4-Flash）"
+                  ? `使用服务端环境 Key（${current?.name ?? data.provider} / ${data.model}）`
                   : `使用你的 Key（${data.provider} / ${data.model}）`}
               </div>
             </div>
@@ -186,7 +186,6 @@ function SettingsBody() {
               onChange={(e) => {
                 const p = providers.find((x) => x.id === e.target.value);
                 setProvider(e.target.value);
-                if (e.target.value === "custom") setCustomModel("");
                 const preferred =
                   p?.models.find((m) => m.recommended) ?? p?.models[0];
                 if (preferred) setModel(preferred.id);
@@ -202,37 +201,11 @@ function SettingsBody() {
             {current?.note ? (
               <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">{current.note}</p>
             ) : null}
+            {current?.key_hint ? (
+              <p className="mt-1 text-xs text-zinc-400">{current.key_hint}</p>
+            ) : null}
           </div>
 
-          {provider === "custom" ? (
-            <>
-              <div>
-                <label className="mb-2 block text-sm font-medium text-zinc-700 dark:text-zinc-300">
-                  Base URL
-                </label>
-                <input
-                  type="url"
-                  value={customBaseUrl}
-                  onChange={(e) => setCustomBaseUrl(e.target.value)}
-                  placeholder="https://api.example.com/v1"
-                  className={INPUT_CLS}
-                  autoComplete="off"
-                />
-              </div>
-              <div>
-                <label className="mb-2 block text-sm font-medium text-zinc-700 dark:text-zinc-300">
-                  模型名
-                </label>
-                <input
-                  value={customModel}
-                  onChange={(e) => setCustomModel(e.target.value)}
-                  placeholder="例如 deepseek-chat、qwen-plus 或本地模型名"
-                  className={INPUT_CLS}
-                  autoComplete="off"
-                />
-              </div>
-            </>
-          ) : (
           <div>
             <label className="mb-2 block text-sm font-medium text-zinc-700 dark:text-zinc-300">
               模型
@@ -250,7 +223,6 @@ function SettingsBody() {
               ))}
             </select>
           </div>
-          )}
 
           <div>
             <label className="mb-2 block text-sm font-medium text-zinc-700 dark:text-zinc-300">
@@ -262,15 +234,13 @@ function SettingsBody() {
               onChange={(e) => setApiKey(e.target.value)}
               placeholder={
                 current?.key_prefix
-                  ? `${current.key_prefix}…`
-                  : data.use_default
-                    ? "粘贴你的 API Key"
-                    : "已配置（输入新 Key 可覆盖）"
+                  ? `${current.key_prefix}…（留空则该服务商回落到服务端环境 Key）`
+                  : "留空则回落到服务端环境 Key"
               }
               className={INPUT_CLS}
               autoComplete="off"
             />
-            {provider !== "custom" && current && currentModel ? (
+            {current && currentModel ? (
               <p className="mt-1 text-xs text-zinc-400">
                 当前选择：{current.name} · {currentModel.name}
               </p>
@@ -284,6 +254,55 @@ function SettingsBody() {
           </div>
         </Card>
       )}
+
+      {usage ? (
+        <Card className="flex flex-col gap-4 p-6">
+          <div>
+            <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-50">用量与花费</h2>
+            <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+              累计 {formatTokens(usage.total_input_tokens)} 输入 token ·{" "}
+              {formatTokens(usage.total_output_tokens)} 输出 token · ¥
+              {usage.total_cost_yuan.toFixed(4)} · {usage.session_count} 场面试
+            </p>
+          </div>
+          {usage.recent.length > 0 ? (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs text-zinc-600 dark:text-zinc-300">
+                <thead>
+                  <tr className="border-b border-zinc-100 text-zinc-400 dark:border-zinc-800">
+                    <th className="py-2 pr-3 font-medium">面试</th>
+                    <th className="py-2 pr-3 font-medium">模型</th>
+                    <th className="py-2 pr-3 font-medium">调用</th>
+                    <th className="py-2 pr-3 font-medium">Token</th>
+                    <th className="py-2 font-medium">花费</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {usage.recent.slice(0, 5).map((row) => (
+                    <tr key={row.session_id} className="border-b border-zinc-50 last:border-0 dark:border-zinc-800/60">
+                      <td className="py-2 pr-3">
+                        #{row.session_id}
+                        {row.target_role ? ` · ${row.target_role}` : ""}
+                      </td>
+                      <td className="py-2 pr-3">
+                        {row.provider} / {row.model}
+                      </td>
+                      <td className="py-2 pr-3">{row.call_count}</td>
+                      <td className="py-2 pr-3">
+                        {formatTokens(row.input_tokens)} / {formatTokens(row.output_tokens)}
+                      </td>
+                      <td className="py-2">¥{row.cost_yuan.toFixed(4)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p className="text-xs text-zinc-400">还没有用量记录，开始面试后会在这里汇总。</p>
+          )}
+        </Card>
+      ) : null}
+
       {data ? (
         <div className="flex justify-end">
           <Link href="/interview/new" className={btnCls("primary")}>

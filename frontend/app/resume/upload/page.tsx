@@ -3,9 +3,6 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import ResumeAnalysisModal, {
-  type ResumeAnalysis,
-} from "@/components/ResumeAnalysisModal";
 import ResumePreviewModal from "@/components/ResumePreviewModal";
 import { useToast } from "@/components/Toast";
 import {
@@ -22,7 +19,6 @@ type Resume = {
   id: number;
   filename: string;
   profile: Record<string, unknown> | null;
-  analysis?: ResumeAnalysis | null;
   has_file?: boolean;
   is_sample?: boolean;
   created_at: string;
@@ -41,9 +37,6 @@ export default function UploadPage() {
   const [dragging, setDragging] = useState(false);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [analyzing, setAnalyzing] = useState(false);
-  const [analysisOpen, setAnalysisOpen] = useState(false);
-  const [analysis, setAnalysis] = useState<ResumeAnalysis | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [profileText, setProfileText] = useState("");
   const [defaultId, setDefaultId] = useState<number | null>(null);
@@ -55,8 +48,6 @@ export default function UploadPage() {
     editVersion.current += 1;
     setSelected(resume);
     setProfileText(resume?.profile ? JSON.stringify(resume.profile, null, 2) : "");
-    setAnalysis(resume?.analysis ?? null);
-    setAnalysisOpen(false);
   }
 
   useEffect(() => {
@@ -119,9 +110,8 @@ export default function UploadPage() {
   }
 
   async function upload(file: File) {
-    if (uploading || parsing || saving || deleting || analyzing) return;
+    if (uploading || parsing || saving || deleting) return;
     setUploading(true);
-    setAnalysis(null);
 
     let resume: Resume;
     try {
@@ -185,29 +175,6 @@ export default function UploadPage() {
       toast.err(err instanceof Error ? err.message : "删除失败");
     } finally {
       setDeleting(false);
-    }
-  }
-
-  async function runAnalyze() {
-    if (!selected) return;
-    setAnalyzing(true);
-    setAnalysis(null);
-    setAnalysisOpen(true);
-    try {
-      const res = await api<{ analysis: ResumeAnalysis }>(`/api/resume/${selected.id}/analyze`, {
-        method: "POST",
-      });
-      if (selectedId.current === selected.id) setAnalysis(res.analysis);
-      setSelected((prev) => (prev?.id === selected.id ? { ...prev, analysis: res.analysis } : prev));
-      setResumes((prev) =>
-        prev.map((r) => (r.id === selected.id ? { ...r, analysis: res.analysis } : r))
-      );
-      toast.ok("分析完成");
-    } catch (err) {
-      toast.err(err instanceof Error ? err.message : "分析失败");
-      if (selectedId.current === selected.id) setAnalysisOpen(false);
-    } finally {
-      setAnalyzing(false);
     }
   }
 
@@ -342,27 +309,10 @@ export default function UploadPage() {
                 <IconFile className="h-4 w-4" />
                 预览简历
               </button>
-              {analysis && (
-                <button
-                  type="button"
-                  className={btnCls("ghost", "sm")}
-                  onClick={() => setAnalysisOpen(true)}
-                >
-                  查看分析报告
-                </button>
-              )}
-              <button
-                type="button"
-                className={btnCls("secondary", "sm")}
-                disabled={analyzing || parsing}
-                onClick={runAnalyze}
-              >
-                {analyzing ? "分析中…" : analysis ? "重新分析" : "AI 分析简历"}
-              </button>
               <button
                 type="button"
                 className={btnCls("danger", "sm")}
-                disabled={deleting || saving || analyzing || parsing}
+                disabled={deleting || saving || parsing}
                 onClick={removeResume}
               >
                 {deleting ? "删除中…" : "删除"}
@@ -389,13 +339,6 @@ export default function UploadPage() {
         </div>
       )}
 
-      <ResumeAnalysisModal
-        open={analysisOpen}
-        resumeId={selected?.id ?? null}
-        analysis={analysis}
-        loading={analyzing}
-        onClose={() => setAnalysisOpen(false)}
-      />
       <ResumePreviewModal
         open={previewOpen}
         resumeId={selected?.id ?? null}

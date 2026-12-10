@@ -27,8 +27,6 @@ def _add_column(conn, table: str, column: str, ddl: str) -> None:
 def ensure_schema() -> None:
     with engine.begin() as conn:
         for name, ddl in (
-            ("billing_source", "billing_source VARCHAR(16) DEFAULT 'legacy' NOT NULL"),
-            ("quota_state", "quota_state VARCHAR(16) DEFAULT 'none' NOT NULL"),
             ("version", "version INTEGER DEFAULT 1 NOT NULL"),
             ("pending_operation", "pending_operation VARCHAR(64)"),
             ("operation_deadline", "operation_deadline DOUBLE PRECISION"),
@@ -52,8 +50,6 @@ def ensure_schema() -> None:
             "target_company",
             "target_company VARCHAR(128) DEFAULT ''",
         )
-        _add_column(conn, "resumes", "analysis_json", "analysis_json TEXT")
-        _add_column(conn, "resumes", "review_tree_json", "review_tree_json TEXT")
         _add_column(conn, "resumes", "deleted_at", "deleted_at TIMESTAMP")
         _add_column(conn, "resumes", "is_sample", "is_sample INTEGER DEFAULT 0 NOT NULL")
         if "is_sample" in _table_columns(conn, "resumes"):
@@ -66,35 +62,10 @@ def ensure_schema() -> None:
             "stored_path VARCHAR(512) DEFAULT ''",
         )
         _add_column(conn, "users", "is_admin", "is_admin INTEGER DEFAULT 0")
-        _add_column(conn, "users", "is_test", "is_test INTEGER DEFAULT 0 NOT NULL")
+        _add_column(conn, "users", "is_disabled", "is_disabled INTEGER DEFAULT 0")
         _add_column(conn, "score_reports", "generation_status", "generation_status VARCHAR(16) DEFAULT 'unknown' NOT NULL")
         # create_all 不为已有表补索引；日期筛选避免扫描整张事实表。
         for table, column in (("users", "created_at"), ("interview_sessions", "started_at"),
                               ("answers", "created_at"), ("llm_usages", "created_at")):
             if column in _table_columns(conn, table):
                 conn.execute(text(f"CREATE INDEX IF NOT EXISTS ix_{table}_{column} ON {table} ({column})"))
-        _add_column(conn, "users", "platform_quota", "platform_quota INTEGER DEFAULT 3")
-        _add_column(conn, "users", "last_active_at", "last_active_at TIMESTAMP")
-        _add_column(conn, "users", "is_disabled", "is_disabled INTEGER DEFAULT 0")
-        _add_column(conn, "users", "feishu_open_id", "feishu_open_id VARCHAR(64)")
-        _add_column(conn, "users", "feishu_union_id", "feishu_union_id VARCHAR(64)")
-        _add_column(conn, "users", "feishu_name", "feishu_name VARCHAR(128) DEFAULT ''")
-        try:
-            conn.execute(
-                text(
-                    "CREATE UNIQUE INDEX IF NOT EXISTS ix_users_feishu_open_id "
-                    "ON users (feishu_open_id)"
-                )
-            )
-        except Exception:
-            pass
-
-        usage_cols = _table_columns(conn, "llm_usages")
-        if usage_cols and "used_platform_key" not in usage_cols:
-            conn.execute(
-                text(
-                    "ALTER TABLE llm_usages ADD COLUMN used_platform_key INTEGER DEFAULT 0"
-                )
-            )
-        _add_column(conn, "user_llm_settings", "custom_base_url", "custom_base_url VARCHAR(512) DEFAULT ''")
-        _add_column(conn, "user_llm_settings", "custom_model", "custom_model VARCHAR(128) DEFAULT ''")

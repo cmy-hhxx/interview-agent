@@ -3,14 +3,13 @@ import re
 import time
 import threading
 from concurrent.futures import ThreadPoolExecutor
-from typing import Callable, Iterator, Optional, Protocol
+from typing import Callable, Iterator, Protocol
 
 from openai import OpenAI
 
 from app.config import settings
 from app.observability.metrics import metrics_registry
 from app.services.llm.manager import estimate_cost
-from app.services.llm_alert import maybe_alert_llm_failure
 
 _client: OpenAI | None = None
 
@@ -28,8 +27,8 @@ def get_openai_client() -> OpenAI:
     global _client
     if _client is None:
         _client = OpenAI(
-            api_key=settings.deepseek_api_key,
-            base_url=settings.deepseek_base_url,
+            api_key=settings.opencode_go_api_key or "local-no-auth",
+            base_url=settings.opencode_go_base_url,
             timeout=60,
         )
     return _client
@@ -50,17 +49,16 @@ class OpenAiLlm:
         self,
         client: OpenAI | None = None,
         *,
-        provider: str = "deepseek",
+        provider: str = "opencode-go",
         model: str | None = None,
         base_url: str | None = None,
         api_key: str | None = None,
-        input_price_per_m: float = 1.0,
-        output_price_per_m: float = 2.0,
+        input_price_per_m: float = 0.0,
+        output_price_per_m: float = 0.0,
         on_usage: UsageCallback | None = None,
-        used_platform_key: bool = False,
     ) -> None:
         self.provider = provider
-        self.model = model or settings.deepseek_model
+        self.model = model or settings.opencode_go_model
         self._input_price = input_price_per_m
         self._output_price = output_price_per_m
         self.on_usage = on_usage
@@ -70,8 +68,6 @@ class OpenAiLlm:
             self._client = _new_client(base_url, api_key)
         else:
             self._client = get_openai_client()
-        # 未显式传入自定义 Key 时走系统默认客户端，视为平台 Key
-        self._used_platform_key = used_platform_key if (base_url is not None and api_key is not None) else True
 
     def _record(self, usage) -> None:
         if not usage or not self.on_usage:
@@ -85,17 +81,6 @@ class OpenAiLlm:
         metrics_registry.record_llm(
             error=error, duration_ms=duration_ms, model=self.model
         )
-
-    def _on_llm_error(self, exc: Exception) -> None:
-        try:
-            maybe_alert_llm_failure(
-                exc,
-                provider=self.provider,
-                model=self.model,
-                used_platform_key=self._used_platform_key,
-            )
-        except Exception:
-            pass
 
     def chat_json(self, system: str, user: str, *, max_retries: int = 2) -> dict:
         last_err: Exception | None = None
@@ -118,7 +103,6 @@ class OpenAiLlm:
                 return parsed
             except Exception as e:  # noqa: BLE001
                 self._record_llm_metric((time.perf_counter() - t0) * 1000, error=True)
-                self._on_llm_error(e)
                 last_err = e
         raise last_err  # type: ignore[misc]
 
@@ -143,9 +127,8 @@ class OpenAiLlm:
             self._record(resp.usage)
             self._record_llm_metric((time.perf_counter() - t0) * 1000)
             return (resp.choices[0].message.content or "").strip()
-        except Exception as e:
+        except Exception:
             self._record_llm_metric((time.perf_counter() - t0) * 1000, error=True)
-            self._on_llm_error(e)
             raise
 
     def chat_stream(self, system: str, user: str) -> Iterator[str]:
@@ -170,12 +153,24 @@ class OpenAiLlm:
                 delta = chunk.choices[0].delta.content
                 if delta:
                     yield delta
-        except Exception as e:
+        except Exception:
             err = True
-            self._on_llm_error(e)
             raise
         finally:
             self._record_llm_metric((time.perf_counter() - t0) * 1000, error=err)
+
+
+def build_llm(cfg: dict, *, on_usage: UsageCallback | None = None) -> OpenAiLlm:
+    """由 resolve_llm_config 的返回值构造客户端。"""
+    return OpenAiLlm(
+        provider=cfg["provider"],
+        model=cfg["model"],
+        base_url=cfg["base_url"],
+        api_key=cfg["api_key"],
+        input_price_per_m=cfg["input_price_per_m"],
+        output_price_per_m=cfg["output_price_per_m"],
+        on_usage=on_usage,
+    )
 
 
 class StreamingLlm:
@@ -283,13 +278,10 @@ class UsageSink:
         user_id: int,
         session_id: int | None,
         db,
-        *,
-        used_platform_key: bool = False,
     ) -> None:
         self._user_id = user_id
         self._session_id = session_id
         self._db = db
-        self._used_platform_key = 1 if used_platform_key else 0
         self._lock = threading.Lock()
 
     def record(self, provider: str, model: str, inp: int, out: int, cost: float) -> None:
@@ -308,6 +300,5 @@ class UsageSink:
                 input_tokens=inp,
                 output_tokens=out,
                 cost_yuan=cost,
-                used_platform_key=self._used_platform_key,
             )
         )

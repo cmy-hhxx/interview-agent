@@ -518,7 +518,7 @@ def build_growth_timeline(rows: list[dict]) -> dict:
     }
 
 
-def build_growth_insight(payload: dict) -> dict:
+def build_growth_insight(payload: dict, llm=None) -> dict:
     """可选：用 LLM 生成一段成长解读（不进入面试记忆）。"""
     from app.services.llm.client import OpenAiLlm
 
@@ -553,7 +553,7 @@ def build_growth_insight(payload: dict) -> dict:
         },
         ensure_ascii=False,
     )
-    data = OpenAiLlm().chat_json(system, user)
+    data = (llm or OpenAiLlm()).chat_json(system, user)
     return {
         "headline": str(data.get("headline") or ""),
         "progress": list(data.get("progress") or [])[:6],

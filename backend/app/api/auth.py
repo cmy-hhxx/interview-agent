@@ -13,9 +13,6 @@ def _user_out(user: User) -> UserOut:
         username=user.username,
         created_at=user.created_at,
         is_admin=bool(user.is_admin),
-        platform_quota=int(user.platform_quota or 0),
-        feishu_bound=bool((user.feishu_open_id or "").strip()),
-        feishu_name=(user.feishu_name or "").strip(),
     )
 
 

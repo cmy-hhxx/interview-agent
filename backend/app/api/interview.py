@@ -31,7 +31,6 @@ from app.models import (
     Resume,
     ScoreReport,
     User,
-    UserLlmSetting,
 )
 from app.schemas.api import (
     AnswerOut,
@@ -41,64 +40,29 @@ from app.schemas.api import (
     SessionOut,
 )
 from app.schemas.interview import InterviewState
-from app.services.billing import (
-    assert_platform_allowed,
-    reserve_session_quota,
-    touch_active,
-    uses_platform_key,
-)
 from app.services.interviewer_engine import InterviewEngine
-from app.services.llm.client import OpenAiLlm, StreamingLlm, UsageSink
-from app.services.llm.manager import resolve_llm_config
+from app.services.llm.client import StreamingLlm, UsageSink, build_llm
+from app.services.llm.manager import resolve_user_llm_config
 from app.services.interview_operations import run_operation
 from app.services.creation_recovery import CREATION_TIMEOUT_SECONDS, fail_creation
 
 router = APIRouter(prefix="/api/interview", tags=["interview"])
 
 
+def _llm_config(db: Session, user: User) -> dict:
+    """解析用户配置；未配置 Key 时回落到 provider 的服务端环境 Key。"""
+    return resolve_user_llm_config(db, user)
+
+
 def _engine_for(
     db: Session,
     user: User,
     session_id: int | None = None,
-    *,
-    enforce_quota: bool = True,
 ) -> InterviewEngine:
-    """按用户 LLM 配置构造引擎（带用量统计）；未配置的用户走系统默认 key。"""
-    platform = uses_platform_key(db, user.id)
-    if enforce_quota and platform:
-        funded_session = db.get(InterviewSession, session_id) if session_id else None
-        if funded_session is not None and funded_session.user_id != user.id:
-            raise HTTPException(404, "面试会话不存在")
-        if funded_session is not None and funded_session.billing_source == "user":
-            raise HTTPException(409, "本场使用自填 Key 创建，请恢复自填 Key 后继续，或重新创建平台面试")
-        funded = funded_session is not None and (
-            funded_session.quota_state in {"reserved", "consumed"}
-            or (funded_session.billing_source == "legacy" and funded_session.status in {"active", "finished"})
-        )
-        if not funded:
-            assert_platform_allowed(db, user)
-    setting = db.scalars(
-        select(UserLlmSetting).where(UserLlmSetting.user_id == user.id)
-    ).first()
-    if setting is None:
-        cfg = resolve_llm_config("deepseek", "deepseek-chat", "", use_default=True)
-    else:
-        cfg = resolve_llm_config(
-            setting.provider, setting.model, setting.api_key_encrypted, bool(setting.is_default),
-            getattr(setting, "custom_base_url", ""), getattr(setting, "custom_model", ""),
-        )
-    sink = UsageSink(user.id, session_id, db, used_platform_key=platform)
-    llm = OpenAiLlm(
-        provider=cfg["provider"],
-        model=cfg["model"],
-        base_url=cfg["base_url"],
-        api_key=cfg["api_key"],
-        input_price_per_m=cfg["input_price_per_m"],
-        output_price_per_m=cfg["output_price_per_m"],
-        on_usage=sink.record,
-        used_platform_key=platform,
-    )
-    return InterviewEngine(llm)
+    """按用户 LLM 配置构造引擎（带用量统计）。"""
+    cfg = _llm_config(db, user)
+    sink = UsageSink(user.id, session_id, db)
+    return InterviewEngine(build_llm(cfg, on_usage=sink.record))
 
 
 def _get_owned_session(db: Session, session_id: int, user_id: int) -> InterviewSession:
@@ -384,7 +348,7 @@ def _validated_report(
         user = db.get(User, session.user_id)
         if user is None:
             return report
-        engine = _engine_for(db, user, session.id, enforce_quota=False)
+        engine = _engine_for(db, user, session.id)
         return engine._sanitize_report(state, report)
     except Exception:
         return report
@@ -661,9 +625,6 @@ def _plan_session_background(session_id: int, user_id: int, payload: dict, meta:
         )
         _save_state(session, state)
         session.status = "active"
-        if session.quota_state == "reserved":
-            session.quota_state = "consumed"
-        touch_active(user)
         db.commit()
         logger.info(
             "create_session_done session=%s elapsed_s=%.2f plan_len=%d chains=%d",
@@ -692,18 +653,6 @@ def _plan_session_background(session_id: int, user_id: int, payload: dict, meta:
             log_guard(session_id, "create_failed", error=str(exc)[:200])
         except Exception:  # noqa: BLE001
             logger.exception("session_guard log failed session=%s", session_id)
-        try:
-            from app.services.feishu_notify import send_ops_alert
-
-            send_ops_alert(
-                "面试规划失败",
-                session_id=session_id,
-                user_id=user_id,
-                role=(payload.get("target_role") or "")[:80],
-                error=str(exc)[:400],
-            )
-        except Exception:  # noqa: BLE001
-            pass
         logger.exception("create_session_failed session=%s", session_id)
     finally:
         db.close()
@@ -716,13 +665,12 @@ def create_session(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> SessionOut:
-    # 平台 Key 额度门禁：用尽则禁止创建（自填 Key 不扣次）
-    assert_platform_allowed(db, current_user)
-    platform = uses_platform_key(db, current_user.id)
-
     resume = db.get(Resume, payload.resume_id)
     if resume is None or resume.user_id != current_user.id or resume.deleted_at is not None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="简历不存在")
+
+    # 先校验模型 Key，避免写入会话后才在后台任务里失败。
+    _llm_config(db, current_user)
 
     practice_focus = (payload.practice_focus or "").strip()
     if payload.review_mode:
@@ -762,7 +710,6 @@ def create_session(
         target_company=(payload.target_company or "").strip(),
         creation_deadline=time.time() + CREATION_TIMEOUT_SECONDS,
     )
-    reserve_session_quota(db, current_user, session)
     db.add(session)
     db.commit()
     db.refresh(session)
@@ -787,7 +734,6 @@ def create_session(
             "avoid_topics": avoid_topics,
             "asked_norms": sorted(asked_norms),
             "skip_coding": skip_coding,
-            "platform": platform,
         },
     )
 
@@ -802,8 +748,6 @@ def create_session(
             "avoid_topic_count": len(avoid_topics),
             "review_mode": bool(payload.review_mode),
             "question_count": payload.question_count,
-            "used_platform_key": platform,
-            "platform_quota_remaining": int(current_user.platform_quota or 0),
         },
     )
 
@@ -838,7 +782,7 @@ def get_create_progress(
             progress=0,
             label="规划失败",
             step="failed",
-            detail=_read_create_failure_detail(session_id) or "规划失败或处理超时，预占的平台次数已退回，请重新创建",
+            detail=_read_create_failure_detail(session_id) or "规划失败或处理超时，请重新创建",
         )
     progress, label, step = _read_create_progress(session_id)
     return CreateProgressOut(status="creating", progress=progress, label=label, step=step)
@@ -1200,13 +1144,13 @@ def growth_insight(
     """可选 AI 成长解读（当场生成，不推通知、不进面试记忆）。"""
     from app.services.growth import build_growth_insight, build_growth_timeline
 
-    assert_platform_allowed(db, current_user)
     # 复用 get_growth 逻辑
     data = get_growth(current_user=current_user, db=db)
     if data.get("session_count", 0) < 1:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="暂无报告可解读")
+    llm = build_llm(_llm_config(db, current_user))
     try:
-        insight = build_growth_insight(data)
+        insight = build_growth_insight(data, llm)
     except Exception:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY, detail="成长解读生成失败，请稍后重试"

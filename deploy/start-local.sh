@@ -13,9 +13,13 @@ if [ ! -e "$local_env" ]; then
     umask 077
     set -o noclobber
     cat > "$local_env" <<EOF
+OPENCODE_GO_API_KEY=
+OPENCODE_GO_BASE_URL=https://opencode.ai/inference/go/openai/v1
+OPENCODE_GO_MODEL=deepseek-v4.1-flash
 DEEPSEEK_API_KEY=
 DEEPSEEK_BASE_URL=https://api.deepseek.com
 DEEPSEEK_MODEL=deepseek-v4-flash
+DEFAULT_LLM_PROVIDER=opencode-go
 JWT_SECRET=$jwt_secret
 POSTGRES_PASSWORD=$db_password
 DATABASE_URL=postgresql+psycopg2://face_agent:$db_password@postgres:5432/face_agent

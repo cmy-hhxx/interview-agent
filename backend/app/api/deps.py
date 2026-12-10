@@ -2,7 +2,6 @@ from fastapi import Depends
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.config import settings
 from app.db import get_db
 from app.models import User
 
@@ -25,7 +24,6 @@ def super_admin(db: Session) -> User:
             username=SUPER_ADMIN_USERNAME,
             password_hash="!",
             is_admin=1,
-            platform_quota=int(settings.default_platform_quota),
         )
         db.add(user)
         changed = True
@@ -44,10 +42,6 @@ def super_admin(db: Session) -> User:
 
 def get_current_user(db: Session = Depends(get_db)) -> User:
     return super_admin(db)
-
-
-def require_admin(current_user: User = Depends(get_current_user)) -> User:
-    return current_user
 
 
 def authenticate_token(db: Session, token: str = "") -> User:

@@ -1,4 +1,4 @@
-"""系统日志写入（运维页可读）。"""
+"""系统错误日志写入（内部持久化）。"""
 import traceback
 
 from sqlalchemy.orm import Session
@@ -56,16 +56,3 @@ def write_exception(
         detail="".join(traceback.format_exception(type(exc), exc, exc.__traceback__)),
         user_id=user_id,
     )
-    try:
-        from app.services.feishu_notify import send_throttled_ops_alert
-
-        send_throttled_ops_alert(
-            "http_500",
-            "服务器未捕获异常",
-            source=source or "unhandled",
-            path=path,
-            error=message,
-            user_id=user_id,
-        )
-    except Exception:
-        pass

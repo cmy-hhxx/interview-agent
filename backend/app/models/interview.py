@@ -31,8 +31,6 @@ class InterviewSession(Base):
     # 目标岗位 / 企业：本场定向，规划与提问会消费
     target_role: Mapped[str] = mapped_column(String(128), default="")
     target_company: Mapped[str] = mapped_column(String(128), default="")
-    billing_source: Mapped[str] = mapped_column(String(16), default="legacy", server_default="legacy")
-    quota_state: Mapped[str] = mapped_column(String(16), default="none", server_default="none")
     version: Mapped[int] = mapped_column(Integer, default=1, server_default="1", nullable=False)
     pending_operation: Mapped[str | None] = mapped_column(String(64), nullable=True)
     operation_deadline: Mapped[float | None] = mapped_column(Float, nullable=True)

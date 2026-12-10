@@ -1,20 +1,26 @@
-"""LLM 多 provider 管理：配置加载、key 加密、用量换算、按用户配置构造 client。
+"""LLM provider 管理：配置加载、key 加密、用量换算、按用户配置构造 client。
 
 配置源：backend/data/llm_providers.json（修改后无需重启，每次请求重新读取）
+仅保留 opencode-go 与 deepseek 官方两个 provider。
 """
 import base64
 import json
 from pathlib import Path
-from urllib.parse import urlsplit, urlunsplit
 
 from cryptography.fernet import Fernet, InvalidToken
 from fastapi import HTTPException
+from sqlalchemy import select
 
 from app.config import settings
 
 _DATA_DIR = Path(__file__).resolve().parents[3] / "data"
 _PROVIDERS_PATH = _DATA_DIR / "llm_providers.json"
-CUSTOM_PROVIDER_ID = "custom"
+_FALLBACK_PROVIDER_ID = "opencode-go"
+
+_PROVIDER_ENV_KEYS: dict[str, str] = {
+    "opencode-go": "OPENCODE_GO_API_KEY",
+    "deepseek": "DEEPSEEK_API_KEY",
+}
 
 
 def load_providers() -> dict:
@@ -23,48 +29,42 @@ def load_providers() -> dict:
         return json.load(f)
 
 
-def catalog_version() -> int:
-    return int(load_providers().get("version") or 0)
+def default_provider_id() -> str:
+    pid = (settings.default_llm_provider or "").strip() or _FALLBACK_PROVIDER_ID
+    if find_provider(pid) is not None:
+        return pid
+    return _FALLBACK_PROVIDER_ID
 
 
-# 旧版 catalog 中的 model id → 新版（用户库里可能仍存旧 id）
-_MODEL_ALIASES: dict[str, str] = {
-    "deepseek-chat": "deepseek-v4-flash",
-    "deepseek-reasoner": "deepseek-v4-pro",
-    "glm-4-flash": "glm-4.7-flash",
-    "glm-4-air": "glm-5.3-flash",
-    "glm-4-plus": "glm-5.3",
-    "glm-4.7": "glm-5.3",
-    "glm-5": "glm-5.3",
-    "kimi-k2-turbo-preview": "kimi-k3",
-    "moonshot-v1-32k": "kimi-k3",
-    "moonshot-v1-8k": "kimi-k3",
-    "qwen-max": "qwen3.8-max",
-    "qwen3-max": "qwen3.8-max",
-    "doubao-pro-32k": "doubao-seed-1-6-250615",
-    "deepseek-ai/DeepSeek-V3": "deepseek-ai/DeepSeek-V4-Flash",
-    "zai-org/GLM-4.7": "zai-org/GLM-5.2",
-    "zai-org/GLM-5": "zai-org/GLM-5.2",
-}
-
-
-def normalize_model_id(provider_id: str, model_id: str) -> str:
-    """将历史 model id 映射到当前 catalog；无效则返回该 provider 的推荐模型。"""
-    mid = _MODEL_ALIASES.get(model_id, model_id)
-    if find_model(provider_id, mid):
-        return mid
+def default_model_id(provider_id: str) -> str:
+    """Provider 的默认模型：DEFAULT_LLM_MODEL > 环境模型 > catalog 推荐模型。"""
     p = find_provider(provider_id)
     if not p:
-        return mid
+        return ""
+    candidates: list[str] = []
+    if provider_id == default_provider_id():
+        candidates.append((settings.default_llm_model or "").strip())
+    candidates.append(_provider_runtime_defaults(provider_id)["model"])
+    for candidate in candidates:
+        if candidate and find_model(provider_id, candidate):
+            return candidate
     for m in p.get("models") or []:
         if m.get("recommended"):
             return str(m["id"])
-    return str(p["models"][0]["id"]) if p.get("models") else mid
+    return str(p["models"][0]["id"]) if p.get("models") else ""
+
+
+def normalize_model_id(provider_id: str, model_id: str) -> str:
+    """校验 model id；无效则返回该 provider 的默认模型。"""
+    mid = str(model_id or "").strip()
+    if find_model(provider_id, mid):
+        return mid
+    return default_model_id(provider_id) or mid
 
 
 def list_providers() -> list[dict]:
     """预置 provider 列表（不含 key）。"""
-    providers = [
+    return [
         {
             "id": p["id"],
             "name": p["name"],
@@ -77,52 +77,36 @@ def list_providers() -> list[dict]:
         }
         for p in load_providers()["providers"]
     ]
-    providers.append({
-        "id": CUSTOM_PROVIDER_ID,
-        "name": "自定义 OpenAI 兼容接口",
-        "base_url": "",
-        "doc_url": "",
-        "key_hint": "填写接口 Base URL（例如 https://api.example.com/v1）和模型名；系统会请求 /chat/completions",
-        "key_prefix": "",
-        "note": "仅支持 OpenAI Chat Completions 兼容协议",
-        "models": [],
-    })
-    return providers
 
 
 def find_provider(provider_id: str) -> dict | None:
-    if provider_id == CUSTOM_PROVIDER_ID:
-        return {"id": CUSTOM_PROVIDER_ID, "name": "自定义 OpenAI 兼容接口", "base_url": "", "models": []}
     return next(
         (p for p in load_providers()["providers"] if p["id"] == provider_id), None
     )
 
 
 def find_model(provider_id: str, model_id: str) -> dict | None:
-    if provider_id == CUSTOM_PROVIDER_ID:
-        return None
     p = find_provider(provider_id)
     if not p:
         return None
     return next((m for m in p["models"] if m["id"] == model_id), None)
 
 
-def normalize_custom_base_url(raw: str) -> str:
-    """规范化 OpenAI 兼容 Base URL，避免 SDK 拼出重复的 chat/completions。"""
-    value = str(raw or "").strip()
-    if not value:
-        raise HTTPException(status_code=400, detail="请填写自定义接口 Base URL")
-    parsed = urlsplit(value)
-    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
-        raise HTTPException(status_code=400, detail="Base URL 必须是 http:// 或 https:// 地址")
-    if parsed.username or parsed.password:
-        raise HTTPException(status_code=400, detail="Base URL 不要包含账号或密码")
-    path = parsed.path.rstrip("/")
-    for suffix in ("/chat/completions", "/v1/chat/completions"):
-        if path.endswith(suffix):
-            path = path[: -len(suffix)]
-            break
-    return urlunsplit((parsed.scheme, parsed.netloc, path, parsed.query, "")).rstrip("/")
+def _provider_runtime_defaults(provider_id: str) -> dict:
+    """Provider 的环境默认值：服务端 Key / Base URL / 默认模型。"""
+    if provider_id == "opencode-go":
+        return {
+            "api_key": (settings.opencode_go_api_key or "").strip(),
+            "base_url": (settings.opencode_go_base_url or "").strip(),
+            "model": (settings.opencode_go_model or "").strip(),
+        }
+    if provider_id == "deepseek":
+        return {
+            "api_key": (settings.deepseek_api_key or "").strip(),
+            "base_url": (settings.deepseek_base_url or "").strip(),
+            "model": (settings.deepseek_model or "").strip(),
+        }
+    return {"api_key": "", "base_url": "", "model": ""}
 
 
 def _fernet() -> Fernet:
@@ -149,49 +133,72 @@ def decrypt_key(encrypted: str) -> str:
 
 
 def resolve_llm_config(
-    user_provider: str, user_model: str, user_key_encrypted: str, use_default: bool,
-    custom_base_url: str = "", custom_model: str = "",
+    user_provider: str,
+    user_model: str,
+    user_key_encrypted: str,
+    use_default: bool,
 ) -> dict:
     """解析用户的 LLM 配置 → (base_url, api_key, model, provider, input_price, output_price)。
 
-    用户未配 key（use_default）→ 系统默认 DeepSeek key 兜底。
+    - 用户填了自己的 Key：直接用用户 Key。
+    - 用户未填 Key（use_default）：回落到对应 provider 的服务端环境 Key。
+    - 选中的 provider 既无用户 Key 也无环境 Key：返回明确的 409 错误。
     """
-    if user_provider == CUSTOM_PROVIDER_ID and not use_default:
-        model_id = str(custom_model or user_model or "").strip()
-        if not model_id:
-            raise HTTPException(status_code=409, detail="请填写自定义接口模型名")
-        return {
-            "provider": CUSTOM_PROVIDER_ID,
-            "model": model_id[:128],
-            "base_url": normalize_custom_base_url(custom_base_url),
-            "api_key": decrypt_key(user_key_encrypted) if user_key_encrypted else "",
-            "input_price_per_m": 0.0,
-            "output_price_per_m": 0.0,
-        }
-    p = find_provider("deepseek" if use_default else (user_provider or "deepseek"))
-    if not p:
-        p = find_provider("deepseek")
-    model = find_model(p["id"], user_model) or p["models"][0]
-    if use_default:
-        api_key = settings.deepseek_api_key
-        base_url = settings.deepseek_base_url
-        model_id = settings.deepseek_model
-        m = find_model("deepseek", model_id) or {"input_price_per_m": 1.0, "output_price_per_m": 2.0}
-    else:
-        if not user_key_encrypted:
-            raise HTTPException(status_code=409, detail="请填写自己的 API Key，或明确切换至平台配置")
-        api_key = decrypt_key(user_key_encrypted)
-        base_url = p["base_url"]
-        model_id = model["id"]
-        m = model
+    requested = (user_provider or "").strip()
+    requested_provider = find_provider(requested) if requested else None
+    provider = requested_provider or find_provider(default_provider_id())
+    if provider is None:
+        raise HTTPException(status_code=500, detail="模型服务商目录为空，请检查 data/llm_providers.json")
+
+    env_defaults = _provider_runtime_defaults(provider["id"])
+    # 旧库里的 custom/已下线 provider Key 不能挪给新的默认 provider 使用。
+    has_own_key = bool(user_key_encrypted) and requested_provider is not None
+    api_key = decrypt_key(user_key_encrypted) if has_own_key else env_defaults["api_key"]
+    if not api_key:
+        env_name = _PROVIDER_ENV_KEYS.get(provider["id"], "API_KEY")
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f"未配置「{provider['name']}」的 API Key："
+                f"请在「模型设置」填写自己的 Key，或在服务端设置 {env_name}"
+            ),
+        )
+
+    preferred_model = (user_model or "").strip()
+    model_id = normalize_model_id(provider["id"], preferred_model) if preferred_model else default_model_id(provider["id"])
+    model = find_model(provider["id"], model_id)
+    if model is None:
+        model = find_model(provider["id"], default_model_id(provider["id"]))
+    if model is None:
+        models = provider.get("models") or []
+        model = next((m for m in models if m.get("recommended")), models[0] if models else None)
+    if model is None:
+        raise HTTPException(status_code=500, detail=f"{provider['name']} 未配置可用模型")
+
+    base_url = env_defaults["base_url"] or provider["base_url"]
     return {
-        "provider": p["id"],
-        "model": model_id,
-        "base_url": base_url,
+        "provider": provider["id"],
+        "model": str(model["id"]),
+        "base_url": base_url.rstrip("/"),
         "api_key": api_key,
-        "input_price_per_m": m["input_price_per_m"],
-        "output_price_per_m": m["output_price_per_m"],
+        "input_price_per_m": float(model.get("input_price_per_m") or 0.0),
+        "output_price_per_m": float(model.get("output_price_per_m") or 0.0),
+        "use_default": bool(use_default or not has_own_key),
     }
+
+
+def resolve_user_llm_config(db, user) -> dict:
+    """读取 UserLlmSetting 并解析；无配置时走默认 provider。"""
+    from app.models import UserLlmSetting
+
+    setting = db.scalars(
+        select(UserLlmSetting).where(UserLlmSetting.user_id == user.id)
+    ).first()
+    if setting is None:
+        return resolve_llm_config("", "", "", use_default=True)
+    return resolve_llm_config(
+        setting.provider, setting.model, setting.api_key_encrypted, bool(setting.is_default)
+    )
 
 
 def estimate_cost(input_tokens: int, output_tokens: int, input_price_per_m: float, output_price_per_m: float) -> float:

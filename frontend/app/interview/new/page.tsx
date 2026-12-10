@@ -91,7 +91,6 @@ function NewInterviewForm() {
     dedupScope: "all",
     reviewMode: false,
   });
-  const [platformQuota, setPlatformQuota] = useState<number | null>(null);
 
   const rolesInCategory =
     catalog?.categories.find((c) => c.name === category)?.roles ?? [];
@@ -132,9 +131,6 @@ function NewInterviewForm() {
 
   useEffect(() => {
     loadCatalog();
-    api<{ platform_quota: number }>("/api/auth/me")
-      .then((me) => setPlatformQuota(me.platform_quota))
-      .catch(() => {});
     loadResumes();
   }, []);
 
@@ -255,8 +251,6 @@ function NewInterviewForm() {
           dedup_scope?: string;
           avoid_topic_count?: number;
           review_mode?: boolean;
-          used_platform_key?: boolean;
-          platform_quota_remaining?: number;
         };
       }>("/api/interview/session", {
         method: "POST",
@@ -284,10 +278,6 @@ function NewInterviewForm() {
           bits.push(`去重已加载${applied.avoid_topic_count ?? 0}条历史题`);
         }
         if (applied.review_mode) bits.push("复习模式");
-        if (applied.used_platform_key && typeof applied.platform_quota_remaining === "number") {
-          bits.push(`试用剩余${applied.platform_quota_remaining}场`);
-          setPlatformQuota(applied.platform_quota_remaining);
-        }
         if (bits.length) toast.ok(`本场设置：${bits.join(" · ")}`);
       }
       if (!mounted.current) return;
@@ -319,26 +309,6 @@ function NewInterviewForm() {
           开始一场模拟面试
         </h1>
       </section>
-
-      {platformQuota != null && (
-        <div
-          className={`animate-fade-up rounded-2xl border px-4 py-3 text-sm ${
-            platformQuota > 0
-              ? "border-sky-100 bg-sky-50/70 text-sky-900"
-              : "border-amber-200 bg-amber-50 text-amber-900"
-          }`}
-        >
-          {platformQuota > 0 ? (
-            <>
-              平台试用剩余 <strong>{platformQuota}</strong> 场
-            </>
-          ) : (
-            <>
-              平台试用已用完。请先去「模型设置」填写自己的 API Key，或联系管理员发放额度。
-            </>
-          )}
-        </div>
-      )}
 
       {prefilled && (
         <div className="animate-fade-up rounded-2xl border border-sky-100 bg-sky-50/70 px-4 py-3 text-sm text-sky-900">

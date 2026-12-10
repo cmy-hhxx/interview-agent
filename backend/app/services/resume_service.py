@@ -14,8 +14,8 @@ def extract_text(pdf_path: Path) -> str:
         doc.close()
 
 
-def build_profile(raw_text: str) -> dict:
+def build_profile(raw_text: str, llm=None) -> dict:
     # Importing API routes must not require an LLM key. Initialize only when
     # profile extraction is requested; the underlying client is still cached.
-    llm = OpenAiLlm()
-    return llm.chat_json(PROFILE_SYSTEM, f"以下是候选人简历原文，请提取画像：\n\n{raw_text[:12000]}")
+    client = llm or OpenAiLlm()
+    return client.chat_json(PROFILE_SYSTEM, f"以下是候选人简历原文，请提取画像：\n\n{raw_text[:12000]}")

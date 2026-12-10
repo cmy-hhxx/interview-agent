@@ -1,4 +1,4 @@
-"""Make interrupted creation terminal and refund reserved quota exactly once.
+"""Make interrupted creation terminal.
 
 This is bounded failure recovery, not a durable queue or automatic model replay.
 """
@@ -8,7 +8,6 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.models import InterviewSession
-from app.services.billing import refund_session_quota
 
 CREATION_TIMEOUT_SECONDS = 20 * 60
 
@@ -23,7 +22,6 @@ def fail_creation(db: Session, session_id: int, *, expired_only: bool = False) -
                          .execution_options(synchronize_session=False))
     if changed.rowcount != 1:
         return False
-    refund_session_quota(db, session_id)
     db.commit()
     return True
 

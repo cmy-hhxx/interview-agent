@@ -12,19 +12,12 @@ from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app import models  # noqa: F401  确保模型注册进 Base.metadata
-from app.middleware.load_alert_middleware import LoadAlertMiddleware
-from app.middleware.trace_middleware import TraceMiddleware
 from app.api import (
-    admin,
     auth,
-    daily,
     code,
-    feedback,
-    feishu,
     interview,
     interview_ws,
     meta,
-    observability,
     resume,
     settings as settings_api,
     voice,
@@ -32,7 +25,6 @@ from app.api import (
 from app.config import settings
 from app.db import Base, SessionLocal, engine, get_db
 from app.db_migrate import ensure_schema
-from app.services.feishu_ws import start_feishu_ws
 from app.services.system_log import write_exception
 
 
@@ -94,7 +86,6 @@ async def lifespan(app: FastAPI):
         released = release_orphan_operations(db)
         if released:
             logging.getLogger("app").info("released orphan interview operations: %s", released)
-    start_feishu_ws()
     async def recover_loop():
         from app.services.creation_recovery import recover_expired_creations
         from app.services.interview_operations import recover_expired_operations
@@ -119,9 +110,6 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title=settings.app_name, debug=settings.debug, lifespan=lifespan)
 
-app.add_middleware(LoadAlertMiddleware)
-app.add_middleware(TraceMiddleware)
-
 _cors = settings.cors_origin_list
 if _cors:
     app.add_middleware(
@@ -133,8 +121,6 @@ if _cors:
     )
 
 app.include_router(auth.router)
-app.include_router(daily.router)
-app.include_router(feedback.router)
 app.include_router(resume.router)
 app.include_router(interview.router)
 app.include_router(interview_ws.router)
@@ -142,9 +128,6 @@ app.include_router(code.router)
 app.include_router(voice.router)
 app.include_router(settings_api.router)
 app.include_router(meta.router)
-app.include_router(admin.router)
-app.include_router(observability.router)
-app.include_router(feishu.router)
 
 
 @app.exception_handler(Exception)
