@@ -16,6 +16,12 @@ def _table_columns(conn, table: str) -> set[str]:
     return {c["name"] for c in insp.get_columns(table)}
 
 
+def _drop_column(conn, table: str, column: str) -> None:
+    if column not in _table_columns(conn, table):
+        return
+    conn.execute(text(f"ALTER TABLE {table} DROP COLUMN {column}"))
+
+
 def _add_column(conn, table: str, column: str, ddl: str) -> None:
     cols = _table_columns(conn, table)
     if not cols:
@@ -51,16 +57,37 @@ def ensure_schema() -> None:
             "target_company VARCHAR(128) DEFAULT ''",
         )
         _add_column(conn, "resumes", "deleted_at", "deleted_at TIMESTAMP")
-        _add_column(conn, "resumes", "is_sample", "is_sample INTEGER DEFAULT 0 NOT NULL")
-        if "is_sample" in _table_columns(conn, "resumes"):
-            conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS uq_resumes_active_sample_user "
-                              "ON resumes (user_id) WHERE is_sample = 1 AND deleted_at IS NULL"))
+        conn.execute(text("DROP INDEX IF EXISTS uq_resumes_active_sample_user"))
+        _drop_column(conn, "resumes", "is_sample")
+        _drop_column(conn, "resumes", "analysis_json")
+        _drop_column(conn, "resumes", "review_tree_json")
         _add_column(
             conn,
             "resumes",
             "stored_path",
             "stored_path VARCHAR(512) DEFAULT ''",
         )
+        # 旧版自定义端点 / 平台额度 / 飞书字段；当前代码不再使用。
+        _drop_column(conn, "user_llm_settings", "custom_base_url")
+        _drop_column(conn, "user_llm_settings", "custom_model")
+        _drop_column(conn, "llm_usages", "used_platform_key")
+        _drop_column(conn, "users", "platform_quota")
+        _drop_column(conn, "users", "feishu_name")
+        conn.execute(text("DROP INDEX IF EXISTS ix_users_feishu_open_id"))
+        _drop_column(conn, "users", "feishu_open_id")
+        _drop_column(conn, "users", "feishu_union_id")
+        _drop_column(conn, "users", "is_test")
+        _drop_column(conn, "users", "last_active_at")
+        _drop_column(conn, "interview_sessions", "billing_source")
+        _drop_column(conn, "interview_sessions", "quota_state")
+        # 旧反馈 / 试用额度 / 每日一题 / 简历要点功能已下线且无代码引用。
+        for legacy_table in (
+            "user_feedbacks",
+            "quota_grants",
+            "daily_questions",
+            "resume_bullet_notes",
+        ):
+            conn.execute(text(f"DROP TABLE IF EXISTS {legacy_table}"))
         _add_column(conn, "users", "is_admin", "is_admin INTEGER DEFAULT 0")
         _add_column(conn, "users", "is_disabled", "is_disabled INTEGER DEFAULT 0")
         _add_column(conn, "score_reports", "generation_status", "generation_status VARCHAR(16) DEFAULT 'unknown' NOT NULL")

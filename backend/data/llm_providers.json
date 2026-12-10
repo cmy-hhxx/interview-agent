@@ -9,7 +9,7 @@
       "base_url": "https://opencode.ai/inference/go/openai/v1",
       "doc_url": "https://opencode.ai/console",
       "key_hint": "在 OpenCode 控制台创建 API Key（服务端可配置 OPENCODE_GO_API_KEY）",
-      "key_prefix": "sk-",
+      "key_prefix": "oc_sk-",
       "models": [
         {
           "id": "deepseek-v4.1-flash",

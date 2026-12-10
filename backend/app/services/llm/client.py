@@ -2,6 +2,7 @@ import json
 import re
 import time
 import threading
+import uuid
 from concurrent.futures import ThreadPoolExecutor
 from typing import Callable, Iterator, Protocol
 
@@ -30,6 +31,7 @@ def get_openai_client() -> OpenAI:
             api_key=settings.opencode_go_api_key or "local-no-auth",
             base_url=settings.opencode_go_base_url,
             timeout=60,
+            default_headers={"x-opencode-session": uuid.uuid4().hex},
         )
     return _client
 
@@ -62,6 +64,11 @@ class OpenAiLlm:
         self._input_price = input_price_per_m
         self._output_price = output_price_per_m
         self.on_usage = on_usage
+        self._extra_headers = (
+            {"x-opencode-session": uuid.uuid4().hex}
+            if self.provider == "opencode-go"
+            else None
+        )
         if client is not None:
             self._client = client
         elif base_url is not None and api_key is not None:
@@ -96,6 +103,7 @@ class OpenAiLlm:
                     response_format={"type": "json_object"},
                     # 规划/追问需一定多样性；过高易破坏 JSON 稳定
                     temperature=0.5,
+                    extra_headers=self._extra_headers,
                 )
                 self._record(resp.usage)
                 parsed = _parse_json(resp.choices[0].message.content or "")
@@ -123,6 +131,7 @@ class OpenAiLlm:
                     {"role": "user", "content": user},
                 ],
                 temperature=0.7,
+                extra_headers=self._extra_headers,
             )
             self._record(resp.usage)
             self._record_llm_metric((time.perf_counter() - t0) * 1000)
@@ -144,6 +153,7 @@ class OpenAiLlm:
                 temperature=0.7,
                 stream=True,
                 stream_options={"include_usage": True},
+                extra_headers=self._extra_headers,
             )
             for chunk in resp:
                 if chunk.usage:

@@ -7,8 +7,6 @@ import ResumePreviewModal from "@/components/ResumePreviewModal";
 import { useToast } from "@/components/Toast";
 import {
   Badge,
-  ButtonLink,
-  EmptyState,
   IconFile,
   IconUpload,
   btnCls,
@@ -20,7 +18,6 @@ type Resume = {
   filename: string;
   profile: Record<string, unknown> | null;
   has_file?: boolean;
-  is_sample?: boolean;
   created_at: string;
 };
 
@@ -61,9 +58,14 @@ export default function UploadPage() {
       .then((list) => {
         setResumes(list);
         if (list.length > 0) {
-          const preferred =
-            list.find((r) => String(r.id) === localStorage.getItem(userStorageKey(DEFAULT_KEY))) ?? list[0];
+          let stored: string | null = null;
+          try { stored = localStorage.getItem(userStorageKey(DEFAULT_KEY)); } catch { /* storage is optional */ }
+          const preferred = list.find((r) => String(r.id) === stored) ?? list[0];
           selectResume(preferred);
+          if (!stored || !list.some((r) => String(r.id) === stored)) {
+            setDefaultId(preferred.id);
+            try { localStorage.setItem(userStorageKey(DEFAULT_KEY), String(preferred.id)); } catch { /* storage is optional */ }
+          }
         }
       })
       .catch((err) => {
@@ -226,14 +228,6 @@ export default function UploadPage() {
         />
       </div>
 
-      {resumes.length === 0 && !uploading && (
-        <EmptyState
-          icon={<IconFile className="h-10 w-10" />}
-          title="还没有简历"
-          action={<ButtonLink href="/interview/new">用默认简历体验</ButtonLink>}
-        />
-      )}
-
       {resumes.length > 0 && (
         <div>
           <h2 className="mb-2 text-sm font-medium text-zinc-600 dark:text-zinc-300">简历列表</h2>
@@ -274,7 +268,6 @@ export default function UploadPage() {
               画像预览
             </h2>
             <div className="flex flex-wrap items-center gap-2">
-              {selected.is_sample && <Badge tone="amber">虚拟体验简历 · 非本人经历</Badge>}
               {selected.profile ? (
                 <Badge tone="emerald">已解析</Badge>
               ) : (

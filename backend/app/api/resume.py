@@ -16,7 +16,6 @@ from app.schemas.resume import (
     ParseResult,
     ProfileUpdate,
     ResumeOut,
-    SampleResumeInfo,
 )
 from app.services.llm.client import build_llm
 from app.services.llm.manager import resolve_user_llm_config
@@ -34,7 +33,6 @@ def _to_out(r: Resume) -> ResumeOut:
     return ResumeOut(
         id=r.id,
         filename=r.filename,
-        is_sample=bool(r.is_sample),
         profile=json.loads(r.profile_json) if r.profile_json else None,
         has_file=has_file,
         created_at=r.created_at,
@@ -56,37 +54,9 @@ def list_resumes(
     resumes = db.scalars(
         select(Resume)
         .where(Resume.user_id == current_user.id, Resume.deleted_at.is_(None))
-        .order_by(Resume.is_sample.asc(), Resume.created_at.desc())
+        .order_by(Resume.created_at.desc())
     ).all()
     return [_to_out(r) for r in resumes]
-
-
-@router.get("/sample", response_model=SampleResumeInfo)
-def sample_resume_info(current_user: User = Depends(get_current_user)) -> SampleResumeInfo:
-    from app.services.sample_resume import sample_resume_data
-
-    data = sample_resume_data()
-    profile = data["profile"]
-    return SampleResumeInfo(
-        filename=data["filename"], name=profile["name"], intended_role=data["intended_role"],
-        skills=profile["skills"], projects=[p["name"] for p in profile["projects"]],
-        preview_url="/api/resume/sample/preview",
-    )
-
-
-@router.get("/sample/preview")
-def sample_resume_preview(current_user: User = Depends(get_current_user)):
-    from fastapi.responses import FileResponse
-    from app.services.sample_resume import BUNDLED_DIR
-
-    return FileResponse(BUNDLED_DIR / "default-resume-preview.png", media_type="image/png")
-
-
-@router.post("/sample/use", response_model=ResumeOut)
-def use_sample_resume(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> ResumeOut:
-    from app.services.sample_resume import ensure_sample_resume
-
-    return _to_out(ensure_sample_resume(db, current_user.id))
 
 
 @router.get("/{resume_id}", response_model=ResumeOut)

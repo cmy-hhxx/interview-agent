@@ -802,7 +802,7 @@ def _fallback_score_report() -> dict:
 
 
 def _close_with_report(session: InterviewSession, db: Session, state, engine):
-    """终评失败也要落库，避免最后一答被回滚、飞书报「处理出错」。"""
+    """终评失败也要落库，避免最后一答被回滚、前端报「处理出错」。"""
     try:
         state, report = engine.finish_interview(state)
     except Exception:
