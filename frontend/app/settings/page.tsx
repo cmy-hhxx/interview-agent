@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 
 import { Card, IconSliders, btnCls } from "@/components/ui";
-import { ApiError, api } from "@/lib/api";
+import { api } from "@/lib/api";
 
 type Model = {
   id: string;
@@ -90,11 +90,7 @@ function SettingsBody() {
         setCustomModel(d.custom_model ?? (d.provider === "custom" ? d.model : ""));
       })
       .catch((e) => {
-        if (e instanceof ApiError && e.status === 401) {
-          window.location.assign("/login");
-        } else {
-          setError(e instanceof Error ? e.message : "加载失败");
-        }
+        setError(e instanceof Error ? e.message : "加载失败");
       });
   }
 

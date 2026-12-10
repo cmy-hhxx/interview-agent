@@ -20,7 +20,7 @@ import {
   IconTarget,
   IconUser,
 } from "@/components/ui";
-import { ApiError, api, userStorageKey } from "@/lib/api";
+import { api, userStorageKey } from "@/lib/api";
 
 type Resume = { id: number; filename: string; is_sample?: boolean };
 type RoleOpt = { id: string; name: string };
@@ -160,8 +160,7 @@ function NewInterviewForm() {
       })
       .catch((err) => {
         if (!mounted.current) return;
-        if (err instanceof ApiError && err.status === 401) window.location.assign("/login");
-        else setResumeListError(err instanceof Error ? err.message : "简历列表加载失败，请刷新重试");
+        setResumeListError(err instanceof Error ? err.message : "简历列表加载失败，请刷新重试");
       });
   }
 

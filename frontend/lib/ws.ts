@@ -1,4 +1,4 @@
-import { API_BASE, getToken } from "@/lib/api";
+import { API_BASE } from "@/lib/api";
 
 /** 将 HTTP API 基址转为 WebSocket 基址 */
 export function wsBase(): string {
@@ -13,6 +13,5 @@ export function wsBase(): string {
 }
 
 export function interviewWsUrl(sessionId: string | number): string {
-  const token = encodeURIComponent(getToken() ?? "");
-  return `${wsBase()}/ws/interview/${sessionId}?token=${token}`;
+  return `${wsBase()}/ws/interview/${sessionId}`;
 }

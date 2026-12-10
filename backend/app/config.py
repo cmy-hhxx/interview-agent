@@ -67,11 +67,9 @@ class Settings(BaseSettings):
     # 事件订阅 Webhook（Verification Token / Encrypt Key，开放平台「事件订阅」里复制）
     feishu_verification_token: str = ""
     feishu_encrypt_key: str = ""
-    # 网页飞书 OAuth（自建应用 App ID / Secret）
+    # 网页飞书应用（自建应用 App ID / Secret）
     feishu_app_id: str = ""
     feishu_app_secret: str = ""
-    feishu_redirect_uri: str = ""  # 默认 {PUBLIC_ORIGIN}/api/auth/feishu/callback
-    feishu_oauth_scope: str = "contact:user.base:readonly"
     # 生产默认在网页 backend 内用官方长连接收私聊；改开放平台 Webhook 后可关
     feishu_ws_enabled: bool = True
 

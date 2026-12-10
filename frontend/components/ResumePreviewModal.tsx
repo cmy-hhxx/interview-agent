@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
-import { API_BASE, getToken } from "@/lib/api";
+import { API_BASE } from "@/lib/api";
 
 async function readError(res: Response): Promise<string> {
   try {
@@ -43,13 +43,6 @@ export default function ResumePreviewModal({
   const [error, setError] = useState("");
   const urlRef = useRef<string | null>(null);
 
-  const authHeaders = useCallback(() => {
-    const headers: Record<string, string> = {};
-    const token = getToken();
-    if (token) headers.Authorization = `Bearer ${token}`;
-    return headers;
-  }, []);
-
   useEffect(() => {
     if (!open) return;
     function onKey(e: KeyboardEvent) {
@@ -83,9 +76,7 @@ export default function ResumePreviewModal({
     (async () => {
       setLoading(true);
       try {
-        const res = await fetch(`${API_BASE}/api/resume/${resumeId}/pages`, {
-          headers: authHeaders(),
-        });
+        const res = await fetch(`${API_BASE}/api/resume/${resumeId}/pages`);
         if (!res.ok) throw new Error(await readError(res));
         const data = await res.json();
         if (!cancelled) setPages(Number(data.pages) || 0);
@@ -101,7 +92,7 @@ export default function ResumePreviewModal({
     return () => {
       cancelled = true;
     };
-  }, [open, resumeId, hasFile, mode, authHeaders]);
+  }, [open, resumeId, hasFile, mode]);
 
   useEffect(() => {
     if (!open || resumeId == null || !hasFile || mode !== "image" || pages < 1) return;
@@ -110,9 +101,7 @@ export default function ResumePreviewModal({
       setLoading(true);
       setError("");
       try {
-        const res = await fetch(`${API_BASE}/api/resume/${resumeId}/page/${pageNo}`, {
-          headers: authHeaders(),
-        });
+        const res = await fetch(`${API_BASE}/api/resume/${resumeId}/page/${pageNo}`);
         if (!res.ok) throw new Error(await readError(res));
         const blob = await res.blob();
         const url = URL.createObjectURL(blob);
@@ -132,7 +121,7 @@ export default function ResumePreviewModal({
     return () => {
       cancelled = true;
     };
-  }, [open, resumeId, hasFile, mode, pageNo, pages, authHeaders]);
+  }, [open, resumeId, hasFile, mode, pageNo, pages]);
 
   useEffect(() => {
     if (!open || resumeId == null || mode !== "text") return;
@@ -140,9 +129,7 @@ export default function ResumePreviewModal({
     (async () => {
       setLoading(true);
       try {
-        const res = await fetch(`${API_BASE}/api/resume/${resumeId}/text-preview`, {
-          headers: authHeaders(),
-        });
+        const res = await fetch(`${API_BASE}/api/resume/${resumeId}/text-preview`);
         if (!res.ok) throw new Error(await readError(res));
         const data = await res.json();
         if (!cancelled) {
@@ -158,7 +145,7 @@ export default function ResumePreviewModal({
     return () => {
       cancelled = true;
     };
-  }, [open, resumeId, mode, authHeaders]);
+  }, [open, resumeId, mode]);
 
   useEffect(() => {
     return () => {

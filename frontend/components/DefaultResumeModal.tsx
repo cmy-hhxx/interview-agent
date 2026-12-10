@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { API_BASE, api, errorDetail, getToken } from "@/lib/api";
+import { API_BASE, api, errorDetail } from "@/lib/api";
 import { btnCls } from "@/components/ui";
 
 type SampleInfo = {
@@ -54,9 +54,8 @@ export default function DefaultResumeModal({
         const data = await api<SampleInfo>("/api/resume/sample", { signal: controller.signal });
         if (controller.signal.aborted) return;
         setInfo(data);
-        const token = getToken();
         const response = await fetch(`${API_BASE}${data.preview_url}`, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {}, signal: controller.signal,
+          signal: controller.signal,
         });
         if (!response.ok) {
           const body = await response.json().catch(() => ({}));

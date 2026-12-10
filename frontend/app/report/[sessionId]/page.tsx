@@ -1,14 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 
 import RadarChart from "@/components/RadarChart";
 import MarkdownRenderer from "@/components/MarkdownRenderer";
 import FeedbackModal from "@/components/FeedbackModal";
 import { Badge, Card, ErrorBanner, IconSparkles } from "@/components/ui";
-import { API_BASE, ApiError, api, getToken } from "@/lib/api";
+import { API_BASE, api } from "@/lib/api";
 import {
   SECOND_SESSION_DISMISS_KEY,
   SECOND_SESSION_SUBMITTED_KEY,
@@ -274,7 +274,6 @@ function QuestionDetailModal({
 export default function ReportPage() {
   const params = useParams();
   const sessionId = params.sessionId as string;
-  const router = useRouter();
   const [data, setData] = useState<ReportRes | null>(null);
   const [error, setError] = useState("");
   const [activeIdx, setActiveIdx] = useState<number | null>(null);
@@ -291,21 +290,13 @@ export default function ReportPage() {
         }),
       )
       .catch((e) => {
-        if (e instanceof ApiError && e.status === 401) {
-          router.replace("/login");
-        } else {
-          setError(e instanceof Error ? e.message : "加载失败");
-        }
+        setError(e instanceof Error ? e.message : "加载失败");
       });
-  }, [sessionId, router]);
+  }, [sessionId]);
 
   useEffect(() => {
-    if (!getToken()) {
-      router.replace("/login");
-      return;
-    }
     load();
-  }, [load, router]);
+  }, [load]);
 
   useEffect(() => {
     if (!data) return;
@@ -344,10 +335,8 @@ export default function ReportPage() {
   async function exportFile(format: "docx" | "pdf") {
     setExporting(format);
     try {
-      const token = getToken();
       const res = await fetch(
-        `${API_BASE}/api/interview/session/${sessionId}/report/export?format=${format}`,
-        { headers: token ? { Authorization: `Bearer ${token}` } : {} }
+        `${API_BASE}/api/interview/session/${sessionId}/report/export?format=${format}`
       );
       if (!res.ok) {
         let detail = `导出失败 (${res.status})`;

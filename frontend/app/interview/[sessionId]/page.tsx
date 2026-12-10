@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { useParams } from "next/navigation";
 import { type PointerEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 
 import CodeEditor, { type CodingProblem } from "@/components/CodeEditor";
@@ -13,7 +13,7 @@ import MessageTimeline, { type ChatMsg } from "@/components/interview/MessageTim
 import { Badge, ErrorBanner, IconSparkles, Logo } from "@/components/ui";
 import s from "@/components/interview/InterviewWorkspace.module.css";
 import { useToast } from "@/components/Toast";
-import { ApiError, api, getToken, newSubmissionId } from "@/lib/api";
+import { api, newSubmissionId } from "@/lib/api";
 import { friendlyInterviewError } from "@/lib/interviewError";
 import { streamPost } from "@/lib/sse";
 import { useInterviewWebSocket } from "@/hooks/useInterviewWebSocket";
@@ -89,7 +89,6 @@ function ResizableCodingFrame({ children }: { children: ReactNode }) {
 export default function ChatPage() {
   const params = useParams();
   const sessionId = params.sessionId as string;
-  const router = useRouter();
   const toast = useToast();
   const [info, setInfo] = useState<SessionInfo | null>(null);
   const [msgs, setMsgs] = useState<ChatMsg[]>([]);
@@ -390,22 +389,14 @@ export default function ChatPage() {
         acceptSnapshot(d);
       })
       .catch((e) => {
-        if (e instanceof ApiError && e.status === 401) {
-          router.replace("/login");
-        } else {
-          setLoadError(e instanceof Error ? e.message : "加载失败");
-          setDisconnected(true);
-        }
+        setLoadError(e instanceof Error ? e.message : "加载失败");
+        setDisconnected(true);
       });
   }
 
   useEffect(() => {
-    if (!getToken()) {
-      router.replace("/login");
-      return;
-    }
     load();
-  }, [sessionId, router]);
+  }, [sessionId]);
 
   useEffect(() => {
     if (!info || info.status !== "active" || info.stage === "FINISHED") return;

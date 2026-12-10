@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 
 import { useToast } from "@/components/Toast";
 import { Badge, IconSparkles, btnCls } from "@/components/ui";
-import { API_BASE, getToken } from "@/lib/api";
+import { API_BASE } from "@/lib/api";
 
 export type ResumeAnalysis = {
   summary: string;
@@ -58,10 +58,8 @@ export default function ResumeAnalysisModal({
     }
     setExporting(format);
     try {
-      const token = getToken();
       const res = await fetch(
-        `${API_BASE}/api/resume/${resumeId}/analyze/export?format=${format}`,
-        { headers: token ? { Authorization: `Bearer ${token}` } : {} }
+        `${API_BASE}/api/resume/${resumeId}/analyze/export?format=${format}`
       );
       if (!res.ok) {
         let detail = `导出失败 (${res.status})`;

@@ -11,19 +11,6 @@ export const API_BASE = (() => {
   return "http://localhost:8001";
 })();
 
-export function getToken(): string | null {
-  if (typeof window === "undefined") return null;
-  return localStorage.getItem("token");
-}
-
-export function setToken(token: string) {
-  localStorage.setItem("token", token);
-}
-
-export function clearToken() {
-  localStorage.removeItem("token");
-}
-
 export class ApiError extends Error {
   status: number;
   constructor(status: number, message: string) {
@@ -36,32 +23,27 @@ export function errorDetail(detail: unknown, fallback: string): string {
   if (typeof detail === "string" && detail.trim()) return detail;
   if (Array.isArray(detail)) {
     const messages = detail.map((item) => {
-      if (!item || typeof item !== "object") return "";
       const loc = Array.isArray(item.loc) ? item.loc.filter((v: unknown) => v !== "body").join(".") : "";
       return typeof item.msg === "string" ? `${loc ? `${loc}：` : ""}${item.msg}` : "";
     }).filter(Boolean);
     if (messages.length) return messages.join("；");
+    return fallback;
   }
   return fallback;
 }
 
-/** Browser-only namespacing, not authorization. Never use a token itself as a storage key. */
+/** Browser-only namespacing for local preferences; there is a single local operator. */
 export function userStorageKey(name: string): string {
-  try {
-    const token = getToken();
-    if (!token) return `${name}:anonymous`;
-    const encoded = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
-    const payload = JSON.parse(atob(encoded));
-    if (typeof payload.sub === "string" && /^\d+$/.test(payload.sub)) return `${name}:user:${payload.sub}`;
-  } catch {}
-  return `${name}:anonymous`;
+  return `${name}:local`;
 }
 
 export function newSubmissionId(): string {
   // randomUUID is unavailable on plain HTTP; getRandomValues still works there.
-  if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
-  if (globalThis.crypto?.getRandomValues) {
-    return Array.from(globalThis.crypto.getRandomValues(new Uint8Array(16)), value => value.toString(16).padStart(2, "0")).join("");
+  if (typeof globalThis.crypto?.randomUUID === "function") return globalThis.crypto.randomUUID();
+  if (typeof globalThis.crypto?.getRandomValues === "function") {
+    return Array.from(new Uint8Array(16), value =>
+      value.toString(16).padStart(2, "0")
+    ).join("");
   }
   return `req-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 }
@@ -72,8 +54,6 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
     ...(options.headers as Record<string, string>),
   };
   if (!isForm) headers["Content-Type"] = "application/json";
-  const token = getToken();
-  if (token) headers.Authorization = `Bearer ${token}`;
   const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
   if (!res.ok) {
     let detail = `请求失败 (${res.status})`;

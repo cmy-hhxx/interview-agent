@@ -1,4 +1,4 @@
-import { API_BASE, ApiError, errorDetail, getToken } from "@/lib/api";
+import { API_BASE, ApiError, errorDetail } from "@/lib/api";
 
 export type StreamHandlers = {
   onToken?: (text: string) => void;
@@ -15,10 +15,7 @@ export async function streamPost(
 ): Promise<void> {
   const res = await fetch(`${API_BASE}${path}`, {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${getToken() ?? ""}`,
-    },
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
     signal: signal ?? AbortSignal.timeout(20 * 60 * 1000),
   });

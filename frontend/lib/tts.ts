@@ -1,4 +1,4 @@
-import { API_BASE, getToken } from "@/lib/api";
+import { API_BASE } from "@/lib/api";
 
 const blobCache = new Map<string, Blob>();
 const inflight = new Map<string, Promise<Blob>>();
@@ -16,10 +16,7 @@ export function fetchTtsBlob(text: string): Promise<Blob> {
   if (pending) return pending;
 
   const req = (async () => {
-    const token = getToken();
-    const res = await fetch(`${API_BASE}/api/voice/tts?text=${encodeURIComponent(key)}`, {
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-    });
+    const res = await fetch(`${API_BASE}/api/voice/tts?text=${encodeURIComponent(key)}`);
     if (!res.ok) throw new Error("tts failed");
     const blob = await res.blob();
     if (!blob.size) throw new Error("tts empty");

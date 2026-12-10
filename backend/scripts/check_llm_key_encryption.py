@@ -16,7 +16,6 @@ from sqlalchemy.pool import StaticPool
 from app.api.settings import router
 from app.db import Base, get_db
 from app.models import User, UserLlmSetting
-from app.services.auth_service import create_token
 from app.services.llm import manager
 
 
@@ -88,9 +87,6 @@ class LlmSettingsTests(unittest.TestCase):
                 with self.subTest(encoding=encoding, provider=provider), patch.object(
                     manager.settings, "jwt_secret", secret
                 ):
-                    self.client.headers["Authorization"] = "Bearer " + create_token(
-                        self.user_id, self.password_hash
-                    )
                     plain = f"sk-public-test-{encoding}-{provider}"
                     payload = {"provider": provider, "api_key": plain}
                     if provider == "custom":

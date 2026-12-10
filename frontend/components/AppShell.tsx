@@ -1,15 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
-import { useEffect, useState } from "react";
 
 import { FeedbackProvider, useFeedback } from "@/components/FeedbackProvider";
 import { ToastProvider } from "@/components/Toast";
 import { IconMic, IconSliders, IconUpload, Logo } from "@/components/ui";
-import { ApiError, api, clearToken, getToken } from "@/lib/api";
-import { loadRememberedLogin } from "@/lib/auth-storage";
 import s from "./Workspace.module.css";
 
 type NavItem = { href: string; label: string; icon: ReactNode };
@@ -26,15 +23,6 @@ function isNavActive(pathname: string, href: string) {
 }
 
 const SIDE_NAV = NAV;
-
-function usernameOf(): string | null {
-  if (typeof window === "undefined") return null;
-  try {
-    return localStorage.getItem("username");
-  } catch {
-    return null;
-  }
-}
 
 function IconMail({ className = "h-4 w-4" }: { className?: string }) {
   return (
@@ -61,41 +49,7 @@ function SidebarFeedbackButton() {
 
 function AppShellInner({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const router = useRouter();
   const { openContact } = useFeedback();
-  const [username, setUsername] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (pathname === "/" || pathname === "/login" || pathname === "/register") return;
-    if (!getToken()) {
-      router.replace("/login");
-      return;
-    }
-    let active = true;
-    const token = getToken();
-    api<{ username: string; is_admin?: boolean }>("/api/auth/me")
-      .then((me) => {
-        if (!active || getToken() !== token) return;
-        localStorage.setItem("username", me.username);
-        setUsername(me.username);
-      })
-      .catch((err) => {
-        if (!active || getToken() !== token || !(err instanceof ApiError) || ![401, 403].includes(err.status)) return;
-        clearToken();
-        localStorage.removeItem("username");
-        localStorage.removeItem("is_admin");
-        router.replace("/login");
-      });
-    return () => { active = false; };
-  }, [router, pathname]);
-
-  function logout() {
-    clearToken();
-    localStorage.removeItem("username");
-    localStorage.removeItem("is_admin");
-    router.replace("/login");
-  }
-
   const navItems = NAV;
 
   return (
@@ -112,9 +66,6 @@ function AppShellInner({ children }: { children: ReactNode }) {
               aria-label="意见反馈"
             >
               <IconMail className="h-5 w-5" />
-            </button>
-            <button type="button" onClick={logout} className="text-sm text-slate-500">
-              退出
             </button>
           </div>
         </div>
@@ -145,21 +96,6 @@ function AppShellInner({ children }: { children: ReactNode }) {
             })}
             <SidebarFeedbackButton />
           </nav>
-          <div className="mt-auto flex flex-col gap-1 border-t border-sky-100/80 pt-4">
-            <div className="flex items-center gap-2.5 px-3 py-2">
-              <div className="flex h-8 w-8 items-center justify-center rounded-full bg-sky-100 text-sm font-semibold text-sky-800">
-                {(username ?? "?")[0]?.toUpperCase()}
-              </div>
-              <span className="min-w-0 truncate text-sm text-slate-600">{username ?? "…"}</span>
-            </div>
-            <button
-              type="button"
-              onClick={logout}
-              className="px-3 py-1.5 text-left text-sm text-slate-500 transition-colors hover:text-slate-900"
-            >
-              退出登录
-            </button>
-          </div>
         </aside>
 
         <nav aria-label="移动端导航" className={s.mobileNavigation}>
@@ -188,12 +124,7 @@ function AppShellInner({ children }: { children: ReactNode }) {
 
 export default function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  useEffect(() => {
-    // Remove credentials saved by older versions even for already signed-in users.
-    loadRememberedLogin();
-  }, []);
-  const bare =
-    pathname === "/" || pathname === "/login" || pathname === "/register";
+  const bare = pathname === "/";
   const fullscreen = pathname.startsWith("/interview/") && pathname !== "/interview/new";
 
   if (bare || fullscreen) {
