@@ -218,9 +218,6 @@ export default function UploadPage() {
           <h1 className="text-2xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
             我的简历
           </h1>
-          <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-            上传、管理与分析简历，作为面试官的提问依据
-          </p>
         </div>
       </div>
 
@@ -250,7 +247,6 @@ export default function UploadPage() {
         <p className="text-sm font-medium text-zinc-700 dark:text-zinc-200">
           {uploading ? "上传中…" : parsing ? "AI 解析画像中…" : "拖拽 PDF 到这里，或点击选择文件"}
         </p>
-        <p className="text-xs text-zinc-400 dark:text-zinc-500">仅支持文字版 PDF</p>
         <input
           ref={fileInput}
           type="file"
@@ -267,7 +263,6 @@ export default function UploadPage() {
         <EmptyState
           icon={<IconFile className="h-10 w-10" />}
           title="还没有简历"
-          desc="上传本人 PDF，或使用默认虚拟简历先体验面试"
           action={<ButtonLink href="/interview/new">用默认简历体验</ButtonLink>}
         />
       )}
@@ -310,7 +305,6 @@ export default function UploadPage() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-medium text-zinc-600 dark:text-zinc-300">
               画像预览
-              <span className="ml-2 text-xs text-zinc-400">可编辑，保存后作为面试上下文</span>
             </h2>
             <div className="flex flex-wrap items-center gap-2">
               {selected.is_sample && <Badge tone="amber">虚拟体验简历 · 非本人经历</Badge>}

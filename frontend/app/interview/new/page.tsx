@@ -34,22 +34,20 @@ const MODES = [
   {
     value: "full",
     label: "全流程混合面",
-    desc: "项目拷打 + 八股 + 算法 + HR，比例按简历动态分配，最接近真实面试",
     icon: <IconTarget className="h-5 w-5" />,
   },
   {
     value: "specialized",
     label: "专项专场",
-    desc: "只考一个环节，深度突击薄弱项",
     icon: <IconMic className="h-5 w-5" />,
   },
 ] as const;
 
 const TYPES = [
-  { value: "full", label: "全流程", desc: "项目 + 八股 + 算法 + HR", icon: <IconTarget className="h-5 w-5" /> },
-  { value: "project", label: "项目拷打", desc: "深挖简历项目，拷打真实性", icon: <IconCode className="h-5 w-5" /> },
-  { value: "ba_gu", label: "八股专场", desc: "围绕技术栈的基础知识", icon: <IconMic className="h-5 w-5" /> },
-  { value: "hr", label: "HR 行为面", desc: "沟通、抗压、职业规划", icon: <IconUser className="h-5 w-5" /> },
+  { value: "full", label: "全流程", icon: <IconTarget className="h-5 w-5" /> },
+  { value: "project", label: "项目拷打", icon: <IconCode className="h-5 w-5" /> },
+  { value: "ba_gu", label: "八股专场", icon: <IconMic className="h-5 w-5" /> },
+  { value: "hr", label: "HR 行为面", icon: <IconUser className="h-5 w-5" /> },
 ] as const;
 
 function NewInterviewForm() {
@@ -320,9 +318,6 @@ function NewInterviewForm() {
         <h1 className="text-2xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
           开始一场模拟面试
         </h1>
-        <p className="mt-1.5 text-sm text-zinc-500 dark:text-zinc-400">
-          每场都是独立完整的模拟。可选本场焦点只影响这一场规划，不跨场记忆。
-        </p>
       </section>
 
       {platformQuota != null && (
@@ -335,8 +330,7 @@ function NewInterviewForm() {
         >
           {platformQuota > 0 ? (
             <>
-              平台试用剩余 <strong>{platformQuota}</strong> 场（使用系统默认 Key
-              时每开一场扣 1 次）。也可在「模型设置」填写自己的 Key，不占试用次数。
+              平台试用剩余 <strong>{platformQuota}</strong> 场
             </>
           ) : (
             <>
@@ -352,15 +346,11 @@ function NewInterviewForm() {
             <Badge tone="sky">来自成长档案</Badge>
             {fromLabel ? <span className="font-medium">{fromLabel}</span> : null}
           </div>
-          <p className="mt-1.5 text-xs leading-5 text-sky-800/80">
-            已预填模式与本场焦点，可随时修改；确认后仍开启一场新的独立面试。
-          </p>
         </div>
       )}
 
       <Card className="animate-fade-up p-5 sm:p-6" style={{ animationDelay: "0.03s" }}>
         <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-50">本场设定</h2>
-        <p className="mt-1 text-xs text-zinc-400">简历与目标决定出题方向；轮次、焦点、去重等在自定义设置里。</p>
 
         <div className="mt-5 space-y-5">
           <div>
@@ -376,7 +366,6 @@ function NewInterviewForm() {
             ) : resumes.length === 0 ? (
               <div className="rounded-xl border border-sky-100 bg-sky-50/60 p-4">
                 <p className="text-sm font-medium text-slate-800">还没有个人简历？可先用默认虚拟简历体验</p>
-                <p className="mt-1 text-xs leading-5 text-slate-500">Java 后端方向 · 黑马点评与智能客服项目。上传本人简历后，提问会更贴近你的真实经历。</p>
                 <div className="mt-3 flex flex-wrap gap-3 text-sm">
                   <button type="button" className="font-medium text-sky-700" onClick={() => { setSampleStartAfterConfirm(false); setSampleOpen(true); }}>查看并使用默认简历</button>
                   <button type="button" className="text-slate-500" onClick={() => router.push("/resume/upload")}>上传我的简历 →</button>
@@ -476,9 +465,6 @@ function NewInterviewForm() {
                   </option>
                 ))}
               </select>
-              <p className="mt-2 text-[11px] leading-4 text-zinc-400">
-                选定后会贴近该岗位/企业高频考点；仍是一场独立面试。
-              </p>
             </div>
             <div className="sm:col-span-2">
               <label className="mb-2 block text-sm font-medium text-zinc-700 dark:text-zinc-300">
@@ -488,12 +474,8 @@ function NewInterviewForm() {
                 value={jobDescription}
                 onChange={(e) => setJobDescription(e.target.value.slice(0, 4000))}
                 rows={4}
-                placeholder="粘贴招聘 JD；仅用于题库召回加权，不会整段塞进规划 Prompt"
                 className="w-full rounded-xl border border-zinc-200 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-sky-400 focus:ring-2 focus:ring-sky-500/20 dark:border-zinc-700 dark:bg-zinc-950"
               />
-              <p className="mt-2 text-[11px] leading-4 text-zinc-400">
-                与「自定义设置」里的练习焦点走同一路径：只影响检索排序，不锁死出题范围。
-              </p>
             </div>
           </div>
         </div>
@@ -503,7 +485,6 @@ function NewInterviewForm() {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-50">面试形式</h2>
-            <p className="mt-1 text-xs text-zinc-400">选形态与类型；轮次、去重、复习等放进自定义设置。</p>
           </div>
           <button
             type="button"
@@ -561,9 +542,6 @@ function NewInterviewForm() {
                         <div className="text-sm font-semibold text-zinc-900 dark:text-zinc-50">
                           {m.label}
                         </div>
-                        <div className="mt-0.5 text-xs leading-5 text-zinc-500 dark:text-zinc-400">
-                          {m.desc}
-                        </div>
                       </div>
                     </div>
                   </button>
@@ -575,9 +553,6 @@ function NewInterviewForm() {
           <div>
             <label className="mb-2 block text-sm font-medium text-zinc-700 dark:text-zinc-300">
               面试类型
-              {mode === "full" ? (
-                <span className="ml-1.5 font-normal text-zinc-400">（全流程已锁定）</span>
-              ) : null}
             </label>
             <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
               {TYPES.map((t) => {
@@ -609,9 +584,6 @@ function NewInterviewForm() {
                     </div>
                     <div className="mt-2 text-sm font-medium text-zinc-900 dark:text-zinc-50">
                       {t.label}
-                    </div>
-                    <div className="mt-0.5 text-[11px] leading-4 text-zinc-500 dark:text-zinc-400">
-                      {t.desc}
                     </div>
                   </button>
                 );
@@ -723,9 +695,6 @@ function NewInterviewForm() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 px-4 backdrop-blur-sm">
           <div className="w-full max-w-md rounded-2xl border border-sky-100 bg-white p-6 shadow-2xl">
             <h3 className="text-base font-semibold text-zinc-900">正在规划本场面试</h3>
-            <p className="mt-1.5 text-sm text-zinc-500">
-              检索题库、生成拷打链并拼题单，通常 1～3 分钟，请勿关闭页面
-            </p>
             <div className="mt-5">
               <div className="mb-2 flex items-center justify-between text-xs text-zinc-500">
                 <span>{planLabel}</span>

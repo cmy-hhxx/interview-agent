@@ -20,9 +20,6 @@ type Model = {
 type Provider = {
   id: string;
   name: string;
-  base_url: string;
-  doc_url?: string;
-  key_hint?: string;
   key_prefix?: string;
   note?: string;
   models: Model[];
@@ -33,7 +30,6 @@ type LlmSetting = {
   model: string;
   use_default: boolean;
   catalog_version?: number;
-  catalog_updated?: string;
   providers: Provider[];
   custom_base_url?: string;
   custom_model?: string;
@@ -128,14 +124,6 @@ function SettingsBody() {
         <h1 className="text-2xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">
           模型与端点
         </h1>
-        <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-          选择服务商与模型，填入 API Key 即可使用；也支持自定义 OpenAI 兼容接口
-          {data?.catalog_updated ? (
-            <span className="ml-2 text-xs text-zinc-400">
-              · 模型目录 {data.catalog_updated}
-            </span>
-          ) : null}
-        </p>
       </div>
 
       {platformQuota != null && (
@@ -148,8 +136,7 @@ function SettingsBody() {
         >
           {platformQuota > 0 ? (
             <>
-              平台试用剩余 <strong>{platformQuota}</strong> 场（使用系统默认 Key
-              时每创建一场扣 1 次；填写自己的 Key 不扣次）
+              平台试用剩余 <strong>{platformQuota}</strong> 场
             </>
           ) : (
             <>
@@ -184,7 +171,7 @@ function SettingsBody() {
               </div>
               <div className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
                 {data.use_default
-                  ? "使用系统默认模型（DeepSeek V4-Flash），可配置你自己的 Key 后按需切换"
+                  ? "使用系统默认模型（DeepSeek V4-Flash）"
                   : `使用你的 Key（${data.provider} / ${data.model}）`}
               </div>
             </div>
@@ -212,24 +199,6 @@ function SettingsBody() {
                 </option>
               ))}
             </select>
-            {current?.doc_url ? (
-              <p className="mt-2 text-xs text-zinc-500">
-                获取 Key：{" "}
-                <a
-                  href={current.doc_url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-sky-600 hover:underline"
-                >
-                  {current.doc_url.replace(/^https?:\/\//, "").split("/")[0]}
-                </a>
-                {current.base_url ? (
-                  <span className="ml-2 text-zinc-400">
-                    · API {current.base_url}
-                  </span>
-                ) : null}
-              </p>
-            ) : null}
             {current?.note ? (
               <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">{current.note}</p>
             ) : null}
@@ -249,9 +218,6 @@ function SettingsBody() {
                   className={INPUT_CLS}
                   autoComplete="off"
                 />
-                <p className="mt-1.5 text-xs leading-5 text-zinc-500">
-                  填到版本路径（通常是 /v1），系统会自动请求 /chat/completions。
-                </p>
               </div>
               <div>
                 <label className="mb-2 block text-sm font-medium text-zinc-700 dark:text-zinc-300">
@@ -289,9 +255,6 @@ function SettingsBody() {
           <div>
             <label className="mb-2 block text-sm font-medium text-zinc-700 dark:text-zinc-300">
               API Key
-              <span className="ml-2 text-xs font-normal text-zinc-400 dark:text-zinc-500">
-                {provider === "custom" ? "自定义本地接口可留空" : "留空并保存 = 使用系统默认模型"}
-              </span>
             </label>
             <input
               type="password"
@@ -307,9 +270,6 @@ function SettingsBody() {
               className={INPUT_CLS}
               autoComplete="off"
             />
-            {current?.key_hint ? (
-              <p className="mt-1.5 text-xs leading-5 text-zinc-500">{current.key_hint}</p>
-            ) : null}
             {provider !== "custom" && current && currentModel ? (
               <p className="mt-1 text-xs text-zinc-400">
                 当前选择：{current.name} · {currentModel.name}
