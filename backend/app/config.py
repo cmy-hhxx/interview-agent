@@ -25,6 +25,7 @@ class Settings(BaseSettings):
     # 默认开启语音；仅显式设 false/0/no/off 时关闭
     voice_enabled: str = ""
     resume_versions_dir: str = ""
+    resume_db: str = ""
     # 逗号分隔；生产经 Nginx 同源时可留空
     cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
     public_origin: str = ""  # 可选：单个对外域名，自动并入 CORS

@@ -1,8 +1,9 @@
-"""只读读取工作区简历版本目录（不导入工作区 Python）。"""
+"""只读读取工作区简历版本（优先 versions.db，其次旧 versions/ 目录）。"""
 from __future__ import annotations
 
 import json
 import os
+import sqlite3
 from datetime import datetime
 from pathlib import Path
 
@@ -24,6 +25,30 @@ def versions_dir() -> Path:
         if cand.is_dir():
             return cand
     return Path(__file__).resolve().parents[5] / "resume" / "versions"
+
+
+def db_path() -> Path | None:
+    configured = (settings.resume_db or os.environ.get("RESUME_DB") or "").strip()
+    if configured:
+        path = Path(configured)
+        return path if path.is_file() else None
+    for parent in Path(__file__).resolve().parents[:7]:
+        cand = parent / "resume" / "versions.db"
+        if cand.is_file():
+            return cand
+    return None
+
+
+def _connect_db() -> sqlite3.Connection | None:
+    path = db_path()
+    if path is None:
+        return None
+    try:
+        conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=2)
+        conn.row_factory = sqlite3.Row
+        return conn
+    except sqlite3.Error:
+        return None
 
 
 def _format_mmdd_hhmm(value: object) -> str:
@@ -53,6 +78,27 @@ def _safe_json(path: Path) -> dict | None:
 
 
 def list_resume_versions() -> list[dict]:
+    conn = _connect_db()
+    if conn is not None:
+        try:
+            rows = conn.execute(
+                "SELECT id, name, created_at, parent_id FROM versions"
+                " ORDER BY created_at DESC, seq DESC"
+            ).fetchall()
+        except sqlite3.Error:
+            rows = None
+        finally:
+            conn.close()
+        if rows is not None:
+            return [
+                {
+                    "id": str(row["id"]),
+                    "name": str(row["name"] or "未命名版本"),
+                    "created_at": str(row["created_at"] or ""),
+                    "parent": row["parent_id"],
+                }
+                for row in rows
+            ]
     root = versions_dir()
     if not root.is_dir():
         return []
@@ -83,6 +129,36 @@ def list_resume_versions() -> list[dict]:
 def load_version_payload(version_id: str) -> tuple[dict, dict]:
     vid = (version_id or "").strip()
     if not vid or "/" in vid or "\\" in vid or vid.startswith("."):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="简历版本不存在")
+    conn = _connect_db()
+    if conn is not None:
+        try:
+            row = conn.execute(
+                "SELECT id, name, created_at, parent_id, build_id, content_cn"
+                " FROM versions WHERE id = ?",
+                (vid,),
+            ).fetchone()
+        except sqlite3.Error:
+            row = None
+        finally:
+            conn.close()
+        if row is not None:
+            try:
+                cn = json.loads(row["content_cn"])
+            except (TypeError, json.JSONDecodeError):
+                cn = None
+            if not isinstance(cn, dict):
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND, detail="简历版本不完整"
+                )
+            meta = {
+                "id": row["id"],
+                "name": row["name"],
+                "created_at": row["created_at"],
+                "parent_id": row["parent_id"],
+                "build_id": row["build_id"],
+            }
+            return meta, cn
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="简历版本不存在")
     root = versions_dir().resolve()
     target = (root / vid).resolve()
