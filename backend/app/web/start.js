@@ -76,7 +76,9 @@ function renderVersions(versions) {
 function renderJobCatalog(catalog) {
   const sel = document.getElementById('iv-role-select');
   sel.textContent = '';
-  sel.appendChild(el('option', '', '选择目标岗位（或下方自定义）'));
+  const placeholder = el('option', '', '选择目标岗位（或下方自定义）');
+  placeholder.value = '';
+  sel.appendChild(placeholder);
   for (const cat of catalog.categories || []) {
     const group = document.createElement('optgroup');
     group.label = cat.name;
