@@ -1,4 +1,4 @@
-/* 模拟面试前端样式：复用 tokens.css 色彩、字体、间距与同心圆角体系 */
+/* 模拟面试前端样式：单列居中，只用 tokens.css 的色彩、字号、间距、圆角与字重令牌 */
 
 *, *::before, *::after {
   box-sizing: border-box;
@@ -12,84 +12,120 @@
   min-height: 100dvh;
   display: flex;
   flex-direction: column;
+  background: var(--bg);
+  color: var(--ink);
+  font-size: var(--fs-body);
 }
 
-/* 顶栏：与简历工作区保持统一 40px 控件高度与纯色台阶 */
-.iv-bar {
-  position: sticky;
-  top: 0;
-  z-index: var(--z-sticky);
+.iv-main {
+  width: 100%;
+  max-width: 45rem;
+  margin: 0 auto;
+  padding: var(--sp-6) var(--sp-5) var(--sp-7);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-6);
+}
+
+.iv-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--sp-4);
-  padding: var(--sp-4) var(--sp-6);
-  background: var(--card);
-  box-shadow: var(--shadow);
 }
 
-.iv-bar-left,
-.iv-bar-right {
+.iv-h1 {
+  font-size: var(--fs-num-m);
+  font-weight: var(--w-title);
+  line-height: 1.3;
+}
+
+.iv-h2 {
+  font-size: var(--fs-title);
+  font-weight: var(--w-title);
+  line-height: 1.4;
+}
+
+.iv-stack,
+.iv-block {
   display: flex;
-  align-items: center;
+  flex-direction: column;
   gap: var(--sp-4);
-  min-width: 0;
 }
 
-.iv-brand {
-  display: inline-flex;
-  align-items: center;
+.iv-field {
+  display: flex;
+  flex-direction: column;
   gap: var(--sp-3);
+}
+
+.iv-label {
+  font-size: var(--fs-body);
+  font-weight: var(--w-medium);
+  color: var(--ink-2);
+}
+
+.iv-version-name {
   font-size: var(--fs-title);
-  font-weight: var(--w-title);
+  font-weight: var(--w-medium);
   color: var(--ink);
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
-.iv-brand-mark {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--sz-3);
-  height: var(--sz-3);
+.iv-version-name.is-error {
+  color: var(--sev-0);
+}
+
+.iv-input,
+.iv-select,
+.iv-textarea {
+  width: 100%;
+  min-height: var(--sz-4);
+  padding: var(--sp-3) var(--sp-4);
+  border: 0;
   border-radius: var(--r-ctl);
-  background: var(--accent-soft);
-  color: var(--accent);
+  background: var(--well);
+  color: var(--ink);
+  font-size: var(--fs-body);
 }
 
-.iv-title {
-  font-size: var(--fs-title);
-  font-weight: var(--w-title);
-  line-height: 1.35;
+.iv-textarea {
+  min-height: 4.5rem;
+  resize: vertical;
 }
 
-.iv-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-1);
-  padding: var(--sp-1) var(--sp-3);
-  border-radius: var(--r-chip);
+.iv-input:focus,
+.iv-select:focus,
+.iv-textarea:focus {
+  background: var(--well-2);
+}
+
+.iv-seg {
+  display: flex;
+  gap: var(--sp-3);
+}
+
+.iv-seg-btn {
+  flex: 1;
+  min-height: var(--sz-4);
+  padding: 0 var(--sp-4);
+  border-radius: var(--r-ctl);
   background: var(--well);
   color: var(--ink-2);
-  font-size: var(--fs-micro);
+  font-size: var(--fs-body);
   font-weight: var(--w-medium);
-  line-height: 1.3;
-  white-space: nowrap;
+  transition: background-color var(--snap), color var(--snap);
 }
 
-.iv-chip-accent {
-  background: var(--accent-soft);
-  color: var(--accent);
+.iv-seg-btn[aria-checked="true"] {
+  background: var(--accent);
+  color: var(--lift);
 }
 
-.iv-chip-warn {
-  background: color-mix(in oklab, var(--sev-2) 15%, var(--card));
-  color: var(--sev-1);
-}
-
-.iv-chip-ok {
-  background: color-mix(in oklab, var(--loc-ulq) 15%, var(--card));
-  color: var(--loc-ulq);
+.iv-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-4);
 }
 
 .iv-btn {
@@ -99,6 +135,7 @@
   gap: var(--sp-3);
   min-height: var(--sz-3);
   padding: 0 var(--sp-4);
+  border: 0;
   border-radius: var(--r-ctl);
   background: var(--well);
   color: var(--ink-2);
@@ -118,24 +155,19 @@
   cursor: not-allowed;
 }
 
-.iv-bar .iv-btn,
 .iv-btn-lg {
   min-height: var(--sz-4);
+  padding: 0 var(--sp-5);
 }
 
 .iv-btn-primary {
   background: var(--accent);
-  color: var(--on-accent);
+  color: var(--lift);
 }
 
 .iv-btn-primary:hover:not(:disabled) {
   background: color-mix(in oklab, var(--accent) 88%, var(--ink));
-  color: var(--on-accent);
-}
-
-.iv-btn-soft {
-  background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--lift);
 }
 
 .iv-btn-icon {
@@ -144,99 +176,8 @@
   padding: 0;
 }
 
-.iv-main {
-  flex: 1;
-  width: 100%;
-  max-width: var(--page-max);
-  margin: 0 auto;
-  padding: var(--sp-6);
-}
-
-.iv-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
-  align-items: start;
-  gap: var(--sp-6);
-}
-
-.iv-card {
-  min-width: 0;
-  padding: var(--sp-5);
-  border-radius: var(--r-card);
-  background: var(--card);
-  box-shadow: var(--shadow);
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-5);
-}
-
-.iv-card-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-3);
-}
-
-.iv-card-head h1,
-.iv-card-head h2 {
-  font-size: var(--fs-title);
-  font-weight: var(--w-title);
-  line-height: 1.4;
-}
-
-.iv-stack {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-4);
-}
-
-.iv-field {
-  border: 0;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-3);
-}
-
-.iv-label {
-  font-size: var(--fs-body);
-  font-weight: var(--w-medium);
-  color: var(--ink-2);
-}
-
-.iv-input,
-.iv-select,
-.iv-textarea {
-  width: 100%;
-  border: 0;
-  border-radius: var(--r-ctl);
-  background: var(--well);
-  color: var(--ink);
-  font-size: var(--fs-body);
-  padding: var(--sp-3) var(--sp-4);
-  outline: 0;
-}
-
-.iv-input,
-.iv-select {
-  min-height: var(--sz-4);
-}
-
-.iv-textarea {
-  min-height: 4.5rem;
-  resize: vertical;
-}
-
-.iv-input:focus,
-.iv-select:focus,
-.iv-textarea:focus {
-  background: var(--well-2);
-}
-
-/* 简历版本单选列表 */
-.iv-version-list {
+.iv-list-plain,
+.iv-dims {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -245,92 +186,8 @@
   gap: var(--sp-3);
 }
 
-.iv-version-item {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-4);
-  padding: var(--sp-4);
-  border-radius: var(--r-well);
-  background: var(--well);
-  cursor: pointer;
-  transition: background-color var(--snap);
-}
-
-.iv-version-item:hover {
-  background: var(--well-2);
-}
-
-.iv-version-item.is-selected {
-  background: var(--accent-soft);
-}
-
-.iv-version-item input[type="radio"] {
-  accent-color: var(--accent);
-  width: var(--sz-1);
-  height: var(--sz-1);
-  flex: none;
-}
-
-.iv-version-info {
-  min-width: 0;
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-1);
-}
-
-.iv-version-name {
-  font-size: var(--fs-body);
-  font-weight: var(--w-medium);
-  color: var(--ink);
-  overflow-wrap: anywhere;
-}
-
-.iv-version-meta {
-  font-size: var(--fs-body);
-  color: var(--muted);
-}
-
-/* 轮次选择胶囊 */
-.iv-seg {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-3);
-}
-
-.iv-seg > .iv-btn {
-  flex: 1;
-}
-
-.iv-seg-btn {
-  flex: 1;
-  min-width: 5.5rem;
-  min-height: var(--sz-4);
-  padding: 0 var(--sp-4);
-  border-radius: var(--r-ctl);
-  background: var(--well);
-  color: var(--ink-2);
-  font-size: var(--fs-body);
-  font-weight: var(--w-medium);
-  transition: background-color var(--snap), color var(--snap);
-}
-
-.iv-seg-btn[aria-checked="true"] {
-  background: var(--accent);
-  color: var(--on-accent);
-}
-
-/* 历史面试记录 */
-.iv-history-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-3);
-}
-
-.iv-history-item {
+.iv-row,
+.iv-dim {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -340,32 +197,26 @@
   background: var(--well);
 }
 
-.iv-history-info {
+.iv-row-title,
+.iv-dim-name {
   min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-1);
-}
-
-.iv-history-title {
   font-size: var(--fs-body);
   font-weight: var(--w-medium);
   color: var(--ink);
   overflow-wrap: anywhere;
 }
 
-.iv-history-meta {
-  font-size: var(--fs-body);
-  color: var(--muted);
-}
-
-.iv-history-actions {
+.iv-row-actions {
   display: flex;
   flex: none;
-  flex-wrap: wrap;
   align-items: center;
-  justify-content: flex-end;
   gap: var(--sp-3);
+}
+
+.iv-row-status,
+.iv-dim-value {
+  font-size: var(--fs-body);
+  color: var(--ink-2);
 }
 
 .iv-empty {
@@ -377,6 +228,15 @@
   text-align: center;
 }
 
+.iv-error {
+  padding: var(--sp-4);
+  border-radius: var(--r-well);
+  background: var(--well);
+  color: var(--sev-0);
+  font-size: var(--fs-body);
+  overflow-wrap: anywhere;
+}
+
 .iv-progress-box {
   display: flex;
   flex-direction: column;
@@ -384,10 +244,6 @@
   padding: var(--sp-4);
   border-radius: var(--r-well);
   background: var(--well);
-}
-
-.iv-progress-box[hidden] {
-  display: none;
 }
 
 .iv-progress-track {
@@ -411,18 +267,41 @@
   color: var(--ink-2);
 }
 
-/* 通话页面：参照豆包语音通话的专注中央舞台 + 底部三键底座 */
-.iv-call-shell {
+/* 通话页：全屏舞台 + 底部三键 */
+.iv-call {
   flex: 1;
+  width: 100%;
+  max-width: 45rem;
+  margin: 0 auto;
+  padding: var(--sp-5);
   display: flex;
   flex-direction: column;
-  align-items: center;
   justify-content: space-between;
   gap: var(--sp-6);
-  max-width: 46rem;
-  width: 100%;
-  margin: 0 auto;
-  padding: var(--sp-6);
+}
+
+.iv-call-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-4);
+}
+
+.iv-call-role {
+  min-width: 0;
+  font-size: var(--fs-title);
+  font-weight: var(--w-title);
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.iv-call-tools {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--sp-3);
 }
 
 .iv-call-stage {
@@ -441,13 +320,14 @@
   place-items: center;
   width: 10rem;
   height: 10rem;
+  margin: 0;
 }
 
 .iv-orb-halo {
   position: absolute;
   inset: 0;
   border-radius: 999px;
-  background: color-mix(in oklab, var(--accent) 14%, transparent);
+  background: var(--accent-soft);
   transform: scale(0.92);
   transition: transform 240ms var(--ss-arrive), background-color var(--snap);
 }
@@ -470,13 +350,12 @@
 .iv-orb-core {
   position: relative;
   z-index: var(--z-raise);
+  display: grid;
+  place-items: center;
   width: 6.5rem;
   height: 6.5rem;
   border-radius: 999px;
   background: var(--card);
-  box-shadow: var(--shadow-pop);
-  display: grid;
-  place-items: center;
   color: var(--accent);
 }
 
@@ -485,24 +364,23 @@
   50% { transform: scale(1.12); opacity: 1; }
 }
 
-.iv-call-status {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--sp-1);
-  text-align: center;
-}
-
 .iv-call-phase {
   font-size: var(--fs-title);
   font-weight: var(--w-title);
   color: var(--ink);
+  text-align: center;
 }
 
 .iv-call-timer {
   font-family: var(--mono);
-  font-size: var(--fs-body);
+  font-size: var(--fs-num-s);
   color: var(--muted);
+}
+
+.iv-call-notice {
+  font-size: var(--fs-body);
+  color: var(--ink-2);
+  text-align: center;
 }
 
 .iv-wave {
@@ -510,22 +388,16 @@
   height: var(--sz-4);
   border-radius: var(--r-well);
   background: var(--card);
-  box-shadow: var(--shadow);
 }
 
-.iv-subtitle-card {
+.iv-subtitles {
   width: 100%;
-  padding: var(--sp-5);
-  border-radius: var(--r-card);
-  background: var(--card);
-  box-shadow: var(--shadow);
   display: flex;
   flex-direction: column;
   gap: var(--sp-4);
-}
-
-.iv-subtitle-card[hidden] {
-  display: none;
+  padding: var(--sp-5);
+  border-radius: var(--r-card);
+  background: var(--card);
 }
 
 .iv-subtitle-log {
@@ -537,11 +409,13 @@
 }
 
 .iv-msg {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
   padding: var(--sp-4);
   border-radius: var(--r-well);
   background: var(--well);
   font-size: var(--fs-body);
-  line-height: 1.55;
   color: var(--ink);
   overflow-wrap: anywhere;
 }
@@ -550,12 +424,19 @@
   background: var(--accent-soft);
 }
 
+.iv-msg.is-incomplete {
+  color: var(--muted);
+}
+
 .iv-msg-role {
-  display: block;
-  margin-bottom: var(--sp-1);
-  font-size: var(--fs-micro);
+  font-size: var(--fs-body);
   font-weight: var(--w-medium);
   color: var(--muted);
+}
+
+.iv-msg-state {
+  font-size: var(--fs-body);
+  color: var(--sev-0);
 }
 
 .iv-live-line {
@@ -566,26 +447,16 @@
   color: var(--ink-2);
 }
 
-.iv-live-line[hidden] {
-  display: none;
-}
-
 .iv-composer {
   width: 100%;
+  display: flex;
+  align-items: flex-end;
+  gap: var(--sp-3);
   padding: var(--sp-4);
   border-radius: var(--r-card);
   background: var(--card);
-  box-shadow: var(--shadow);
-  display: flex;
-  gap: var(--sp-3);
-  align-items: flex-end;
 }
 
-.iv-composer[hidden] {
-  display: none;
-}
-
-/* 底部三键底座：静音 / 键盘 / 挂断 */
 .iv-dock {
   display: flex;
   align-items: center;
@@ -607,78 +478,54 @@
 }
 
 .iv-call-orb {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 3.75rem;
   height: 3.75rem;
   border-radius: 999px;
   background: var(--card);
   color: var(--ink);
-  box-shadow: var(--shadow);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  transition: background-color var(--snap), color var(--snap), transform var(--snap);
+  transition: background-color var(--snap), color var(--snap);
 }
 
 .iv-call-orb:hover:not(:disabled) {
   background: var(--well-2);
-  transform: translateY(-1px);
 }
 
 .iv-call-orb[aria-pressed="true"] {
   background: var(--accent);
-  color: var(--on-accent);
+  color: var(--lift);
 }
 
 .iv-call-orb-danger {
-  background: var(--danger);
-  color: var(--on-accent);
+  background: var(--sev-0);
+  color: var(--lift);
 }
 
 .iv-call-orb-danger:hover:not(:disabled) {
-  background: color-mix(in oklab, var(--danger) 85%, var(--ink));
-  color: var(--on-accent);
+  background: color-mix(in oklab, var(--sev-0) 88%, var(--ink));
+  color: var(--lift);
 }
 
 /* 报告页 */
-.iv-report-hero {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: var(--sp-6);
-  align-items: center;
-}
-
-.iv-score-box {
-  padding: var(--sp-5);
-  border-radius: var(--r-well);
-  background: var(--accent-soft);
-  color: var(--accent);
-  text-align: center;
-  min-width: 7rem;
+.iv-score {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-3);
 }
 
 .iv-score-num {
-  display: block;
   font-family: var(--mono);
   font-size: var(--fs-num-l);
   font-weight: var(--w-title);
   line-height: 1.15;
+  color: var(--accent);
 }
 
 .iv-score-unit {
-  font-size: var(--fs-micro);
+  font-size: var(--fs-body);
   color: var(--muted);
-}
-
-.iv-dims {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-3);
-}
-
-.iv-two-col {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--sp-5);
 }
 
 .iv-list {
@@ -693,18 +540,18 @@
 }
 
 .iv-qa-item {
-  padding: var(--sp-4);
-  border-radius: var(--r-well);
-  background: var(--well);
   display: flex;
   flex-direction: column;
   gap: var(--sp-3);
+  padding: var(--sp-4);
+  border-radius: var(--r-well);
+  background: var(--well);
 }
 
 .iv-qa-head {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: baseline;
   justify-content: space-between;
   gap: var(--sp-3);
 }
@@ -715,6 +562,11 @@
   color: var(--ink);
 }
 
+.iv-qa-score {
+  font-size: var(--fs-body);
+  color: var(--ink-2);
+}
+
 .iv-qa-block {
   font-size: var(--fs-body);
   line-height: 1.55;
@@ -723,7 +575,7 @@
   overflow-wrap: anywhere;
 }
 
-/* 设置抽屉 */
+/* 模型设置抽屉 */
 .iv-drawer {
   position: fixed;
   top: var(--sp-3);
@@ -734,7 +586,6 @@
   padding: var(--sp-5);
   border-radius: var(--r-card);
   background: var(--card);
-  box-shadow: var(--shadow-pop);
   display: flex;
   flex-direction: column;
   gap: var(--sp-5);
@@ -756,8 +607,8 @@
   max-width: 85vw;
   padding: var(--sp-3) var(--sp-5);
   border-radius: var(--r-well);
-  background: var(--danger);
-  color: var(--on-accent);
+  background: var(--sev-0);
+  color: var(--lift);
   font-size: var(--fs-body);
   transform: translateX(-50%);
   opacity: 0;
@@ -769,49 +620,32 @@
   opacity: 1;
 }
 
-@media (max-width: 880px) {
-  .iv-grid,
-  .iv-two-col {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
 @media (max-width: 720px) {
-  .iv-bar {
-    flex-wrap: wrap;
-    padding: var(--sp-3) var(--sp-4);
-  }
-  .iv-title {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
   .iv-main,
-  .iv-call-shell {
+  .iv-call {
     padding: var(--sp-4);
     gap: var(--sp-4);
   }
+
+  .iv-btn-icon {
+    width: calc(var(--sz-4) + var(--sp-1));
+    height: calc(var(--sz-4) + var(--sp-1));
+  }
+
   .iv-orb-wrap {
     width: 8rem;
     height: 8rem;
   }
+
   .iv-orb-core {
     width: 5.5rem;
     height: 5.5rem;
   }
-  .iv-report-hero {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .iv-btn,
-  .iv-seg-btn,
-  .iv-input,
-  .iv-select,
-  .iv-btn-icon {
-    min-height: calc(var(--sz-4) + var(--sp-1));
-  }
+
   .iv-dock {
     gap: var(--sp-6);
   }
+
   .iv-drawer {
     top: 0;
     right: 0;

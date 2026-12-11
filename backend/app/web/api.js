@@ -1,4 +1,5 @@
 /* Shared HTTP + SSE client with relative URL normalization for gateway prefix */
+import { createSseParser } from './sse.js';
 
 export function ensureTrailingSlash() {
   const path = window.location.pathname;
@@ -20,6 +21,12 @@ export function showError(message) {
   }, 4200);
 }
 
+function httpError(message, status) {
+  const err = new Error(message);
+  err.status = status;
+  return err;
+}
+
 export async function apiJson(path, options = {}) {
   const init = {
     method: options.method || 'GET',
@@ -33,27 +40,9 @@ export async function apiJson(path, options = {}) {
   if (res.status === 204) return null;
   const payload = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(payload.detail || payload.error || `请求失败（${res.status}）`);
+    throw httpError(payload.detail || payload.error || `请求失败（${res.status}）`, res.status);
   }
   return payload;
-}
-
-function parseSseBlock(raw, handlers) {
-  let eventName = 'message';
-  const dataLines = [];
-  for (const line of raw.split('\n')) {
-    if (line.startsWith('event:')) eventName = line.slice(6).trim();
-    else if (line.startsWith('data:')) dataLines.push(line.slice(5).trimStart());
-  }
-  if (!dataLines.length) return;
-  const text = dataLines.join('\n');
-  let parsed = text;
-  try {
-    parsed = JSON.parse(text);
-  } catch { /* plain text payload */ }
-  if (eventName === 'token' && handlers.onToken) handlers.onToken(String(parsed));
-  else if (eventName === 'done' && handlers.onDone) handlers.onDone(parsed);
-  else if (eventName === 'error' && handlers.onError) handlers.onError(String(parsed));
 }
 
 export async function postSse(path, body, handlers = {}) {
@@ -64,23 +53,16 @@ export async function postSse(path, body, handlers = {}) {
   });
   if (!res.ok || !res.body) {
     const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail || `流式请求失败（${res.status}）`);
+    throw httpError(err.detail || err.error || `流式请求失败（${res.status}）`, res.status);
   }
+  const parser = createSseParser(handlers);
   const reader = res.body.getReader();
-  const decoder = new TextDecoder('utf-8');
-  let buffer = '';
-  while (true) {
+  for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
-    buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, '\n');
-    let idx;
-    while ((idx = buffer.indexOf('\n\n')) !== -1) {
-      const block = buffer.slice(0, idx).trim();
-      buffer = buffer.slice(idx + 2);
-      if (block) parseSseBlock(block, handlers);
-    }
+    parser.push(value);
   }
-  if (buffer.trim()) parseSseBlock(buffer.trim(), handlers);
+  parser.end();
 }
 
 export function el(tag, className, text) {
@@ -90,14 +72,15 @@ export function el(tag, className, text) {
   return node;
 }
 
-export function formatShortDate(iso) {
-  const text = String(iso || '');
-  if (!text) return '';
-  const d = new Date(text);
-  if (Number.isNaN(d.getTime())) return text.slice(0, 16).replace('T', ' ');
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  const hh = String(d.getHours()).padStart(2, '0');
-  const mm = String(d.getMinutes()).padStart(2, '0');
-  return `${m}-${day} ${hh}:${mm}`;
+export function versionParam() {
+  return new URLSearchParams(window.location.search).get('v') || '';
+}
+
+export function withVersion(path, versionId = versionParam()) {
+  if (!versionId) return path;
+  return `${path}${path.includes('?') ? '&' : '?'}v=${encodeURIComponent(versionId)}`;
+}
+
+export function backHref(versionId = versionParam()) {
+  return versionId ? withVersion('./', versionId) : '/';
 }

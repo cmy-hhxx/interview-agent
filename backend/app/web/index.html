@@ -8,122 +8,91 @@
   <link rel="stylesheet" href="app.css">
 </head>
 <body class="iv-page">
-  <header class="iv-bar">
-    <section class="iv-bar-left">
-      <span class="iv-brand">
-        <span class="iv-brand-mark" aria-hidden="true">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="9" y="3" width="6" height="11" rx="3"></rect>
-            <path d="M5 11a7 7 0 0 0 14 0"></path>
-            <line x1="12" y1="18" x2="12" y2="21"></line>
-          </svg>
-        </span>
-        模拟面试
-      </span>
-      <span class="iv-chip" id="iv-provider-badge">加载中</span>
-    </section>
-    <section class="iv-bar-right">
+  <main class="iv-main">
+    <header class="iv-head">
+      <h1 class="iv-h1">模拟面试</h1>
       <button type="button" class="iv-btn iv-btn-icon" id="iv-open-settings" aria-label="模型设置">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
           <circle cx="12" cy="12" r="3"></circle>
-          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.09a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.09a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1 1 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.09a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.09a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
         </svg>
       </button>
-    </section>
-  </header>
+    </header>
 
-  <main class="iv-main">
-    <section class="iv-grid">
-      <section class="iv-card">
-        <header class="iv-card-head">
-          <h1>发起语音模拟面试</h1>
-          <span class="iv-chip iv-chip-accent">语音对话</span>
-        </header>
-        <form class="iv-stack" id="iv-start-form">
-          <fieldset class="iv-field">
-            <legend class="iv-label">简历版本</legend>
-            <ul class="iv-version-list" id="iv-version-list">
-              <li class="iv-empty">正在读取简历版本</li>
-            </ul>
-          </fieldset>
-
-          <fieldset class="iv-field">
-            <label class="iv-label" for="iv-role-select">目标岗位</label>
-            <select class="iv-select" id="iv-role-select">
-              <option value="">加载岗位目录</option>
-            </select>
-            <input class="iv-input" id="iv-role-custom" type="text" placeholder="或直接输入岗位名称">
-          </fieldset>
-
-          <fieldset class="iv-field">
-            <legend class="iv-label">面试轮次</legend>
-            <section class="iv-seg" role="radiogroup" aria-label="面试轮次" id="iv-round-seg">
-              <button type="button" class="iv-seg-btn" role="radio" aria-checked="false" data-rounds="5">5 题 · 轻量</button>
-              <button type="button" class="iv-seg-btn" role="radio" aria-checked="true" data-rounds="8">8 题 · 标准</button>
-              <button type="button" class="iv-seg-btn" role="radio" aria-checked="false" data-rounds="12">12 题 · 深度</button>
-            </section>
-          </fieldset>
-
-          <fieldset class="iv-field">
-            <label class="iv-label" for="iv-focus-input">练习重点（可选）</label>
-            <input class="iv-input" id="iv-focus-input" type="text" placeholder="例如：Agent 评测、RAG 召回或分布式系统">
-          </fieldset>
-
-          <section class="iv-progress-box" id="iv-progress-box" hidden>
-            <span class="iv-progress-track"><span class="iv-progress-fill" id="iv-progress-fill"></span></span>
-            <p class="iv-progress-text" id="iv-progress-text">准备规划</p>
-          </section>
-
-          <section class="iv-seg">
-            <button type="button" class="iv-btn iv-btn-lg" id="iv-reserve-btn">预约一场</button>
-            <button type="submit" class="iv-btn iv-btn-primary iv-btn-lg" id="iv-start-btn">开始语音面试</button>
-          </section>
-        </form>
+    <form class="iv-stack" id="iv-start-form">
+      <section class="iv-field">
+        <span class="iv-label">当前简历</span>
+        <p class="iv-version-name" id="iv-current-version">正在读取简历版本</p>
       </section>
 
-      <aside class="iv-stack">
-        <section class="iv-card">
-          <header class="iv-card-head">
-            <h2>已预约</h2>
-            <span class="iv-chip" id="iv-reserve-count">0 场</span>
-          </header>
-          <ul class="iv-history-list" id="iv-reserve-list">
-            <li class="iv-empty">还没有预约</li>
-          </ul>
-        </section>
+      <section class="iv-field">
+        <label class="iv-label" for="iv-role-select">目标岗位</label>
+        <select class="iv-select" id="iv-role-select">
+          <option value="">加载岗位目录</option>
+        </select>
+        <label class="iv-label" for="iv-role-custom">自定义岗位</label>
+        <input class="iv-input" id="iv-role-custom" type="text">
+      </section>
 
-        <section class="iv-card">
-          <header class="iv-card-head">
-            <h2>历史面试</h2>
-            <span class="iv-chip" id="iv-history-count">0 场</span>
-          </header>
-          <ul class="iv-history-list" id="iv-history-list">
-            <li class="iv-empty">加载历史记录</li>
-          </ul>
+      <section class="iv-field">
+        <span class="iv-label">面试轮次</span>
+        <section class="iv-seg" role="radiogroup" aria-label="面试轮次" id="iv-round-seg">
+          <button type="button" class="iv-seg-btn" role="radio" aria-checked="false" data-rounds="5">5 题</button>
+          <button type="button" class="iv-seg-btn" role="radio" aria-checked="true" data-rounds="8">8 题</button>
+          <button type="button" class="iv-seg-btn" role="radio" aria-checked="false" data-rounds="12">12 题</button>
         </section>
-      </aside>
+      </section>
+
+      <section class="iv-field">
+        <label class="iv-label" for="iv-focus-input">练习重点</label>
+        <input class="iv-input" id="iv-focus-input" type="text">
+      </section>
+
+      <section class="iv-progress-box" id="iv-progress-box" hidden>
+        <span class="iv-progress-track"><span class="iv-progress-fill" id="iv-progress-fill"></span></span>
+        <p class="iv-progress-text" id="iv-progress-text">准备规划</p>
+      </section>
+
+      <p class="iv-error" id="iv-start-error" hidden></p>
+
+      <section class="iv-actions">
+        <button type="submit" class="iv-btn iv-btn-primary iv-btn-lg" id="iv-start-btn">开始面试</button>
+        <button type="button" class="iv-btn iv-btn-lg" id="iv-reserve-btn">预约一场</button>
+      </section>
+    </form>
+
+    <section class="iv-block" id="iv-reserve-block" hidden>
+      <h2 class="iv-h2">已预约</h2>
+      <ul class="iv-list-plain" id="iv-reserve-list"></ul>
+    </section>
+
+    <section class="iv-block">
+      <h2 class="iv-h2">历史面试</h2>
+      <ul class="iv-list-plain" id="iv-history-list">
+        <li class="iv-empty">加载历史记录</li>
+      </ul>
     </section>
   </main>
 
-  <aside class="iv-drawer" id="iv-settings-drawer" aria-hidden="true">
-    <header class="iv-card-head">
-      <h2>模型设置</h2>
+  <aside class="iv-drawer" id="iv-settings-drawer" role="dialog" aria-modal="true" aria-label="模型设置" aria-hidden="true">
+    <header class="iv-head">
+      <h2 class="iv-h2">模型设置</h2>
       <button type="button" class="iv-btn" id="iv-close-settings">关闭</button>
     </header>
     <form class="iv-stack" id="iv-settings-form">
-      <fieldset class="iv-field">
+      <section class="iv-field">
         <label class="iv-label" for="iv-provider-select">模型服务商</label>
         <select class="iv-select" id="iv-provider-select"></select>
-      </fieldset>
-      <fieldset class="iv-field">
+      </section>
+      <section class="iv-field">
         <label class="iv-label" for="iv-model-select">模型</label>
         <select class="iv-select" id="iv-model-select"></select>
-      </fieldset>
-      <fieldset class="iv-field">
+      </section>
+      <section class="iv-field">
         <label class="iv-label" for="iv-key-input">API Key</label>
-        <input class="iv-input" id="iv-key-input" type="password" placeholder="留空表示沿用当前或服务端默认 Key">
-      </fieldset>
-      <button type="submit" class="iv-btn iv-btn-primary iv-btn-lg" id="iv-save-settings">保存设置</button>
+        <input class="iv-input" id="iv-key-input" type="password" autocomplete="off">
+      </section>
+      <button type="submit" class="iv-btn iv-btn-lg" id="iv-save-settings">保存设置</button>
     </form>
   </aside>
 

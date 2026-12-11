@@ -1,5 +1,10 @@
 import { apiJson, el } from './api.js';
 
+const POLL_BASE_MS = 3000;
+const POLL_MAX_MS = 15000;
+const POLL_MAX_ATTEMPT = 4;
+export const POLL_TOTAL_MS = 5 * 60 * 1000;
+
 let pollTimer = 0;
 
 export function keyOf({ versionId, role, rounds, focus }) {
@@ -16,20 +21,31 @@ export async function loadReservations() {
   return res.items || [];
 }
 
-function makeStatusChip(item) {
-  if (item.status === 'prepared') return el('span', 'iv-chip iv-chip-ok', '已就绪');
-  if (item.status === 'failed') return el('span', 'iv-chip iv-chip-warn', '准备失败');
-  return el('span', 'iv-chip', `准备中 ${item.progress || 0}%`);
+/** 轮询退避：3s → 6s → 12s → 15s 封顶。 */
+export function nextPollDelay(attempt) {
+  const n = Math.max(0, Math.min(POLL_MAX_ATTEMPT, Math.floor(Number(attempt) || 0)));
+  return Math.min(POLL_MAX_MS, POLL_BASE_MS * Math.pow(2, n));
 }
 
-function makeActions(item, handlers) {
-  const actions = el('section', 'iv-history-actions');
+export function pollExpired(startedAt, now = Date.now()) {
+  return Number(now) - Number(startedAt) >= POLL_TOTAL_MS;
+}
+
+function statusText(item) {
+  if (item.status === 'prepared') return '已就绪';
+  if (item.status === 'failed') return '准备失败';
+  return `准备中 ${item.progress || 0}%`;
+}
+
+function appendActions(actions, item, handlers) {
   if (item.status === 'prepared') {
-    const startBtn = el('button', 'iv-btn iv-btn-primary', '开始');
+    const startBtn = el('button', 'iv-btn', '开始');
     startBtn.type = 'button';
     startBtn.addEventListener('click', async () => {
       startBtn.disabled = true;
-      await handlers.onStart?.(item.session_id, () => { startBtn.disabled = false; });
+      await handlers.onStart?.(item.session_id, () => {
+        startBtn.disabled = false;
+      });
     });
     actions.appendChild(startBtn);
   }
@@ -37,45 +53,54 @@ function makeActions(item, handlers) {
   cancelBtn.type = 'button';
   cancelBtn.addEventListener('click', async () => {
     cancelBtn.disabled = true;
-    await handlers.onCancel?.(item.session_id, () => { cancelBtn.disabled = false; });
+    await handlers.onCancel?.(item.session_id, () => {
+      cancelBtn.disabled = false;
+    });
   });
   actions.appendChild(cancelBtn);
-  return actions;
 }
 
 export function renderReservations(items, handlers) {
   const list = document.getElementById('iv-reserve-list');
-  const count = document.getElementById('iv-reserve-count');
-  if (!list || !count) return;
-  count.textContent = `${items.length} 场`;
+  const block = document.getElementById('iv-reserve-block');
+  if (!list) return;
+  if (block) block.hidden = !items.length;
   list.textContent = '';
-  if (!items.length) {
-    list.appendChild(el('li', 'iv-empty', '还没有预约'));
-    return;
-  }
   for (const item of items) {
     const cfg = item.config || {};
-    const li = el('li', 'iv-history-item');
-    const info = el('section', 'iv-history-info');
-    const title = `${cfg.role || '全流程模拟面试'} · ${cfg.n || 8} 题`;
-    info.appendChild(el('span', 'iv-history-title', title));
-    const metaParts = [item.version_name || cfg.v || '', item.label || ''].filter(Boolean);
-    info.appendChild(el('span', 'iv-history-meta', metaParts.join(' · ')));
-    const actions = makeActions(item, handlers);
-    actions.prepend(makeStatusChip(item));
-    li.append(info, actions);
+    const li = el('li', 'iv-row');
+    li.appendChild(el('span', 'iv-row-title', `${cfg.role || '全流程模拟面试'} · ${cfg.n || 8} 题`));
+    const actions = el('section', 'iv-row-actions');
+    actions.appendChild(el('span', 'iv-row-status', statusText(item)));
+    appendActions(actions, item, handlers);
+    li.appendChild(actions);
     list.appendChild(li);
   }
 }
 
-export function startPolling(refresh, hasCreating) {
-  clearInterval(pollTimer);
+export function stopPolling() {
+  clearTimeout(pollTimer);
+  pollTimer = 0;
+}
+
+export function startPolling(refresh, hasCreating, onTimeout) {
+  stopPolling();
   if (!hasCreating) return;
-  pollTimer = setInterval(async () => {
+  const startedAt = Date.now();
+  let attempt = 0;
+  const tick = async () => {
+    if (pollExpired(startedAt)) {
+      stopPolling();
+      onTimeout?.();
+      return;
+    }
     const stillCreating = await refresh();
     if (!stillCreating) {
-      clearInterval(pollTimer);
-      pollTimer = 0;
+      stopPolling();
+      return;
     }
-  }, 3000);
+    pollTimer = setTimeout(tick, nextPollDelay(attempt));
+    attempt += 1;
+  };
+  pollTimer = setTimeout(tick, nextPollDelay(attempt));
 }

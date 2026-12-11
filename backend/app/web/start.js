@@ -1,4 +1,4 @@
-import { apiJson, el, ensureTrailingSlash, formatShortDate, showError } from './api.js';
+import { apiJson, el, ensureTrailingSlash, showError, versionParam, withVersion } from './api.js';
 import { keyOf, loadReservations, renderReservations, startPolling } from './reserve.js';
 
 const STATUS_LABELS = {
@@ -9,13 +9,14 @@ const STATUS_LABELS = {
   failed: '规划失败',
 };
 
+const versionId = versionParam();
+
 const state = {
-  versions: [],
-  selectedVersion: '',
   rounds: 8,
   providers: [],
   llm: null,
   reservations: [],
+  versionReady: false,
 };
 
 function currentConfig() {
@@ -23,11 +24,25 @@ function currentConfig() {
   const pickedRole = document.getElementById('iv-role-select').value.trim();
   const focus = document.getElementById('iv-focus-input').value.trim();
   return {
-    versionId: state.selectedVersion,
+    versionId,
     role: customRole || pickedRole,
     rounds: state.rounds,
     focus,
   };
+}
+
+function setStartError(message) {
+  const node = document.getElementById('iv-start-error');
+  if (!node) return;
+  node.textContent = message || '';
+  node.hidden = !message;
+}
+
+function reportFailure(err) {
+  const message = err?.message || '请求失败';
+  setStartError(message);
+  showError(message);
+  if (/API Key/.test(message)) setDrawerOpen(true);
 }
 
 function syncStartLabel() {
@@ -42,41 +57,28 @@ function syncStartLabel() {
       focus: item.config?.focus,
     }) === targetKey,
   );
-  btn.textContent = ready ? '立即开始（已备好）' : '开始语音面试';
+  btn.textContent = ready ? '开始面试（已备好）' : '开始面试';
 }
 
-function renderVersions(versions) {
-  const list = document.getElementById('iv-version-list');
-  list.textContent = '';
-  if (!versions.length) {
-    list.appendChild(el('li', 'iv-empty', '未找到可用简历版本，请先在简历项目构建存档'));
+function applyVersion(versions) {
+  const node = document.getElementById('iv-current-version');
+  const found = (versions || []).find((v) => String(v.id) === versionId);
+  state.versionReady = Boolean(found);
+  if (!found) {
+    node.textContent = '未找到这份简历版本';
+    node.classList.add('is-error');
+    setStartError('未找到这份简历版本，请回到版本时间轴重新进入');
+    document.getElementById('iv-start-btn').disabled = true;
+    document.getElementById('iv-reserve-btn').disabled = true;
     return;
   }
-  if (!state.selectedVersion) state.selectedVersion = versions[0].id;
-  for (const v of versions) {
-    const li = el('li', `iv-version-item${v.id === state.selectedVersion ? ' is-selected' : ''}`);
-    const radio = document.createElement('input');
-    radio.type = 'radio';
-    radio.name = 'resume_version';
-    radio.value = v.id;
-    radio.checked = v.id === state.selectedVersion;
-    const info = el('section', 'iv-version-info');
-    info.appendChild(el('span', 'iv-version-name', v.name));
-    info.appendChild(el('span', 'iv-version-meta', `${formatShortDate(v.created_at)} · ${v.id.slice(0, 15)}`));
-    li.append(radio, info);
-    li.addEventListener('click', () => {
-      state.selectedVersion = v.id;
-      renderVersions(state.versions);
-      syncStartLabel();
-    });
-    list.appendChild(li);
-  }
+  node.textContent = found.name || found.id;
 }
 
 function renderJobCatalog(catalog) {
   const sel = document.getElementById('iv-role-select');
   sel.textContent = '';
-  const placeholder = el('option', '', '选择目标岗位（或下方自定义）');
+  const placeholder = el('option', '', '选择目标岗位');
   placeholder.value = '';
   sel.appendChild(placeholder);
   for (const cat of catalog.categories || []) {
@@ -93,28 +95,27 @@ function renderJobCatalog(catalog) {
 
 function renderHistory(items) {
   const list = document.getElementById('iv-history-list');
-  const count = document.getElementById('iv-history-count');
-  count.textContent = `${items.length} 场`;
   list.textContent = '';
   if (!items.length) {
     list.appendChild(el('li', 'iv-empty', '还没有历史面试记录'));
     return;
   }
   for (const item of items) {
-    const li = el('li', 'iv-history-item');
-    const info = el('section', 'iv-history-info');
+    const li = el('li', 'iv-row');
     const title = item.target_role || '全流程模拟面试';
     const statusText = STATUS_LABELS[item.status] || item.status;
-    info.appendChild(el('span', 'iv-history-title', `${title} · ${statusText}`));
-    info.appendChild(el('span', 'iv-history-meta', `${formatShortDate(item.started_at)} · ${item.rounds_used}/${item.question_count} 轮`));
-    const action = item.has_report
-      ? Object.assign(el('a', 'iv-btn iv-btn-soft', '查看报告'), { href: `report.html?id=${item.session_id}` })
-      : item.status === 'active'
-        ? Object.assign(el('a', 'iv-btn iv-btn-soft', '继续通话'), { href: `call.html?id=${item.session_id}` })
-        : el('span', 'iv-chip', statusText);
-    const actions = el('section', 'iv-history-actions');
-    actions.appendChild(action);
-    li.append(info, actions);
+    li.appendChild(el('span', 'iv-row-title', `${title} · ${statusText}`));
+    const actions = el('section', 'iv-row-actions');
+    if (item.has_report) {
+      actions.appendChild(Object.assign(el('a', 'iv-btn', '查看报告'), {
+        href: withVersion(`report.html?id=${item.session_id}`),
+      }));
+    } else if (item.status === 'active') {
+      actions.appendChild(Object.assign(el('a', 'iv-btn', '继续通话'), {
+        href: withVersion(`call.html?id=${item.session_id}`),
+      }));
+    }
+    li.appendChild(actions);
     list.appendChild(li);
   }
 }
@@ -131,11 +132,9 @@ function syncModelOptions(providerId, selectedModel) {
   }
 }
 
-function applyLlmBadge(llm) {
+function applyLlmSetting(llm) {
   state.llm = llm;
   state.providers = llm.providers || [];
-  const badge = document.getElementById('iv-provider-badge');
-  badge.textContent = `${llm.provider} · ${llm.model}`;
   const provSel = document.getElementById('iv-provider-select');
   provSel.textContent = '';
   for (const p of state.providers) {
@@ -147,15 +146,24 @@ function applyLlmBadge(llm) {
   syncModelOptions(llm.provider, llm.model);
 }
 
+function setDrawerOpen(open) {
+  const drawer = document.getElementById('iv-settings-drawer');
+  if (!drawer) return;
+  drawer.dataset.open = open ? 'true' : 'false';
+  drawer.setAttribute('aria-hidden', open ? 'false' : 'true');
+  if (open) document.getElementById('iv-provider-select')?.focus();
+  else document.getElementById('iv-open-settings')?.focus();
+}
+
 function applyReservations(items) {
   state.reservations = items || [];
   renderReservations(state.reservations, {
     async onStart(sessionId, reset) {
       try {
         await apiJson(`api/interview/session/${sessionId}/start`, { method: 'POST' });
-        window.location.href = `call.html?id=${sessionId}`;
+        window.location.href = withVersion(`call.html?id=${sessionId}`);
       } catch (err) {
-        showError(err.message);
+        reportFailure(err);
         reset?.();
       }
     },
@@ -164,7 +172,7 @@ function applyReservations(items) {
         await apiJson(`api/interview/prepared/${sessionId}`, { method: 'DELETE' });
         await refreshReservations();
       } catch (err) {
-        showError(err.message);
+        reportFailure(err);
         reset?.();
       }
     },
@@ -177,7 +185,7 @@ async function refreshReservations() {
   try {
     return applyReservations(await loadReservations());
   } catch (err) {
-    showError(err.message);
+    reportFailure(err);
     return false;
   }
 }
@@ -187,12 +195,12 @@ async function pollCreateProgress(sessionId) {
   const fill = document.getElementById('iv-progress-fill');
   const text = document.getElementById('iv-progress-text');
   box.hidden = false;
-  for (let i = 0; i < 120; i++) {
+  for (let i = 0; i < 120; i += 1) {
     const p = await apiJson(`api/interview/session/${sessionId}/create-progress`);
     fill.style.width = `${Math.max(8, p.progress || 0)}%`;
     text.textContent = p.label || '正在规划题单';
     if (p.status === 'ready') {
-      window.location.href = `call.html?id=${sessionId}`;
+      window.location.href = withVersion(`call.html?id=${sessionId}`);
       return;
     }
     if (p.status === 'failed') {
@@ -218,44 +226,42 @@ function buildCreateBody(prepare) {
 
 async function handleStartSubmit(event) {
   event.preventDefault();
-  if (!state.selectedVersion) {
-    showError('请先选择一份简历版本');
-    return;
-  }
+  if (!state.versionReady) return;
   const btn = document.getElementById('iv-start-btn');
   btn.disabled = true;
+  setStartError('');
   try {
     const created = await apiJson('api/interview/session', {
       method: 'POST',
       body: buildCreateBody(false),
     });
     if (created.status === 'active') {
-      window.location.href = `call.html?id=${created.session_id}`;
+      window.location.href = withVersion(`call.html?id=${created.session_id}`);
       return;
     }
     await pollCreateProgress(created.session_id);
   } catch (err) {
-    showError(err.message);
+    reportFailure(err);
     btn.disabled = false;
   }
 }
 
 async function handleReserveClick() {
-  if (!state.selectedVersion) {
-    showError('请先选择一份简历版本');
-    return;
-  }
+  if (!state.versionReady) return;
   const btn = document.getElementById('iv-reserve-btn');
   btn.disabled = true;
+  setStartError('');
   try {
     await apiJson('api/interview/session', {
       method: 'POST',
       body: buildCreateBody(true),
     });
     const hasCreating = await refreshReservations();
-    startPolling(refreshReservations, hasCreating);
+    startPolling(refreshReservations, hasCreating, () => {
+      reportFailure(new Error('预约准备超时，请刷新页面查看'));
+    });
   } catch (err) {
-    showError(err.message);
+    reportFailure(err);
   } finally {
     btn.disabled = false;
   }
@@ -278,13 +284,11 @@ function bindEvents() {
   document.getElementById('iv-start-form').addEventListener('submit', handleStartSubmit);
   document.getElementById('iv-reserve-btn').addEventListener('click', handleReserveClick);
 
-  const drawer = document.getElementById('iv-settings-drawer');
-  const setOpen = (open) => {
-    drawer.dataset.open = open ? 'true' : 'false';
-    drawer.setAttribute('aria-hidden', open ? 'false' : 'true');
-  };
-  document.getElementById('iv-open-settings').addEventListener('click', () => setOpen(true));
-  document.getElementById('iv-close-settings').addEventListener('click', () => setOpen(false));
+  document.getElementById('iv-open-settings').addEventListener('click', () => setDrawerOpen(true));
+  document.getElementById('iv-close-settings').addEventListener('click', () => setDrawerOpen(false));
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') setDrawerOpen(false);
+  });
   document.getElementById('iv-provider-select').addEventListener('change', (e) => {
     syncModelOptions(e.target.value, '');
   });
@@ -299,17 +303,22 @@ function bindEvents() {
           api_key: document.getElementById('iv-key-input').value.trim(),
         },
       });
-      applyLlmBadge(saved);
+      applyLlmSetting(saved);
       document.getElementById('iv-key-input').value = '';
-      setOpen(false);
+      setDrawerOpen(false);
+      setStartError('');
     } catch (err) {
-      showError(err.message);
+      reportFailure(err);
     }
   });
 }
 
 async function init() {
   if (ensureTrailingSlash()) return;
+  if (!versionId) {
+    window.location.replace('/');
+    return;
+  }
   bindEvents();
   try {
     const [versionsRes, catalogRes, historyRes, llmRes, preparedRes] = await Promise.all([
@@ -319,15 +328,16 @@ async function init() {
       apiJson('api/settings/llm'),
       loadReservations(),
     ]);
-    state.versions = versionsRes.versions || [];
-    renderVersions(state.versions);
+    applyVersion(versionsRes.versions || []);
     renderJobCatalog(catalogRes);
     renderHistory(historyRes.items || []);
-    applyLlmBadge(llmRes);
+    applyLlmSetting(llmRes);
     const hasCreating = applyReservations(preparedRes);
-    startPolling(refreshReservations, hasCreating);
+    startPolling(refreshReservations, hasCreating, () => {
+      reportFailure(new Error('预约准备超时，请刷新页面查看'));
+    });
   } catch (err) {
-    showError(err.message);
+    reportFailure(err);
   }
 }
 

@@ -8,19 +8,14 @@
   <link rel="stylesheet" href="app.css">
 </head>
 <body class="iv-page">
-  <header class="iv-bar">
-    <section class="iv-bar-left">
-      <a class="iv-btn" href="./">← 返回列表</a>
-      <h1 class="iv-title" id="iv-report-title">面试报告</h1>
-    </section>
-    <section class="iv-bar-right">
-      <span class="iv-chip" id="iv-report-status">待加载</span>
-    </section>
-  </header>
-
   <main class="iv-main">
+    <header class="iv-head">
+      <a class="iv-btn" id="iv-back-link" data-back href="/">返回</a>
+      <h1 class="iv-h1" id="iv-report-title">面试报告</h1>
+    </header>
+
     <section class="iv-stack" id="iv-report-root">
-      <section class="iv-empty" id="iv-report-empty">正在读取报告</section>
+      <p class="iv-empty" id="iv-report-empty">正在读取报告</p>
     </section>
   </main>
 

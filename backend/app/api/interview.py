@@ -21,6 +21,9 @@ from app.services.client_errors import public_error_message
 
 logger = logging.getLogger(__name__)
 
+# SSE 空闲心跳（秒）：必须小于上游网关的读超时，保证长思考期间连接不被掐断。
+SSE_HEARTBEAT_SECONDS = 10
+
 from app.api.deps import get_current_user
 from app.db import SessionLocal, get_db
 from app.models import (
@@ -1221,7 +1224,12 @@ def submit_answer_stream(
 
         threading.Thread(target=producer, daemon=True).start()
         while True:
-            kind, data = q.get()
+            try:
+                kind, data = q.get(timeout=SSE_HEARTBEAT_SECONDS)
+            except queue.Empty:
+                # 模型思考期间没有事件：发 SSE 注释行保活，避免上游网关读超时断开。
+                yield ": ping\n\n"
+                continue
             yield f"event: {kind}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
             if kind in ("done", "error"):
                 return

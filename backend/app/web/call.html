@@ -8,19 +8,16 @@
   <link rel="stylesheet" href="app.css">
 </head>
 <body class="iv-page">
-  <header class="iv-bar">
-    <section class="iv-bar-left">
-      <a class="iv-btn" href="./">← 返回列表</a>
-      <span class="iv-title" id="iv-call-role">语音面试</span>
-      <span class="iv-chip" id="iv-round-badge">0 / 0 轮</span>
-    </section>
-    <section class="iv-bar-right">
-      <button type="button" class="iv-btn" id="iv-subtitles-toggle" aria-pressed="true">字幕</button>
-      <a class="iv-btn" id="iv-report-link" href="./" hidden>查看报告</a>
-    </section>
-  </header>
+  <main class="iv-call" id="iv-call-shell">
+    <header class="iv-call-top">
+      <a class="iv-btn" id="iv-back-link" data-back href="/">返回</a>
+      <span class="iv-call-role" id="iv-call-role">语音面试</span>
+      <section class="iv-call-tools">
+        <button type="button" class="iv-btn" id="iv-subtitles-toggle" aria-pressed="true">字幕</button>
+        <a class="iv-btn" id="iv-report-link" href="/" hidden>查看报告</a>
+      </section>
+    </header>
 
-  <main class="iv-call-shell" id="iv-call-shell">
     <section class="iv-call-stage" id="iv-call-stage">
       <figure class="iv-orb-wrap" id="iv-orb-wrap" data-phase="idle">
         <span class="iv-orb-halo" aria-hidden="true"></span>
@@ -33,42 +30,38 @@
         </span>
       </figure>
 
-      <header class="iv-call-status">
-        <h1 class="iv-call-phase" id="iv-call-phase">准备连接</h1>
-        <span class="iv-call-timer" id="iv-call-timer">00:00</span>
-      </header>
+      <p class="iv-call-phase" id="iv-call-phase">准备连接</p>
+      <span class="iv-call-timer" id="iv-call-timer">00:00</span>
+      <p class="iv-call-notice" id="iv-call-notice" hidden></p>
 
       <canvas class="iv-wave" id="iv-wave" width="352" height="40" aria-hidden="true"></canvas>
 
-      <section class="iv-subtitle-card" id="iv-subtitle-card">
+      <section class="iv-subtitles" id="iv-subtitle-card">
         <section class="iv-subtitle-log" id="iv-subtitle-log"></section>
         <p class="iv-live-line" id="iv-live-line" hidden></p>
       </section>
     </section>
 
-    <section class="iv-card" id="iv-empty-call" hidden>
-      <header class="iv-card-head">
-        <h2>未找到进行中的通话</h2>
-      </header>
-      <p class="iv-call-phase">请从开始页选择简历版本发起面试</p>
-      <a class="iv-btn iv-btn-primary iv-btn-lg" href="./">返回开始页</a>
+    <section class="iv-block" id="iv-empty-call" hidden>
+      <p class="iv-empty">未找到进行中的通话</p>
+      <a class="iv-btn iv-btn-primary" data-back href="/">返回</a>
     </section>
 
     <form class="iv-composer" id="iv-composer" hidden>
-      <textarea class="iv-textarea" id="iv-text-input" rows="2" placeholder="输入文字回答"></textarea>
-      <button type="submit" class="iv-btn iv-btn-primary iv-btn-lg" id="iv-send-btn">发送</button>
+      <textarea class="iv-textarea" id="iv-text-input" rows="2" aria-label="文字回答"></textarea>
+      <button type="submit" class="iv-btn iv-btn-primary" id="iv-send-btn">发送</button>
     </form>
 
     <nav class="iv-dock" id="iv-dock" aria-label="通话控制">
       <figure class="iv-dock-item">
-        <button type="button" class="iv-call-orb" id="iv-mute-btn" aria-pressed="false" aria-label="静音">
+        <button type="button" class="iv-call-orb" id="iv-mute-btn" aria-pressed="false" aria-label="麦克风">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
             <rect x="9" y="3" width="6" height="11" rx="3"></rect>
             <path d="M5 11a7 7 0 0 0 14 0"></path>
             <line x1="12" y1="18" x2="12" y2="21"></line>
           </svg>
         </button>
-        <figcaption>静音</figcaption>
+        <figcaption>麦克风</figcaption>
       </figure>
 
       <figure class="iv-dock-item">
