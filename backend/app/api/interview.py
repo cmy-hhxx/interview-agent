@@ -9,7 +9,7 @@ import threading
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
-from fastapi.responses import Response, StreamingResponse
+from fastapi.responses import StreamingResponse
 import logging
 import time
 
@@ -100,14 +100,7 @@ def _save_state(session: InterviewSession, state: InterviewState) -> None:
 
 
 def _build_session_view(session: InterviewSession, state: InterviewState) -> dict:
-    """会话前台视图（HTTP GET / WS snapshot 共用）。"""
-    current_coding = None
-    if state.stage == "ASKING" and state.cursor < len(state.plan):
-        q = state.plan[state.cursor]
-        if q["type"] == "coding":
-            from app.services.question_bank import build_problem_view
-
-            current_coding = build_problem_view(q.get("slug", ""))
+    """会话前台视图（HTTP GET 共用）。"""
     return {
         "session_id": session.id,
         "version": session.version,
@@ -122,7 +115,6 @@ def _build_session_view(session: InterviewSession, state: InterviewState) -> dic
         "stage": state.stage,
         "history": state.history,
         "topics": [q["topic"] for q in state.plan],
-        "current_coding": current_coding,
         "rounds_used": state.rounds_used,
         "total_rounds": state.total_rounds,
     }
@@ -452,55 +444,6 @@ def get_report(
     }
 
 
-@router.get("/session/{session_id}/report/export")
-def export_report(
-    session_id: int,
-    format: str = "docx",
-    current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
-) -> Response:
-    """面试报告导出为 Word（.docx）或 PDF。"""
-    from app.services.report_export import build_report_docx
-    from app.services.report_pdf import build_report_pdf
-
-    session = _get_owned_session(db, session_id, current_user.id)
-    report_row = db.scalars(
-        select(ScoreReport).where(ScoreReport.session_id == session_id)
-    ).first()
-    if report_row is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail="报告尚未生成"
-        )
-    report = _validated_report(session, _parse_stored_report(report_row.report_json), db)
-    mode_label = (
-        "全流程混合面"
-        if session.interview_mode == "full"
-        else f"专项专场 · {session.interview_type}"
-    )
-    meta = {
-        "mode_label": mode_label,
-        "created_at": report_row.created_at.strftime("%Y-%m-%d %H:%M"),
-    }
-    fmt = (format or "docx").lower()
-    if fmt == "pdf":
-        buf = build_report_pdf(report, meta)
-        return Response(
-            content=buf,
-            media_type="application/pdf",
-            headers={
-                "Content-Disposition": f'attachment; filename="interview_report_{session_id}.pdf"'
-            },
-        )
-    buf = build_report_docx(report, meta)
-    return Response(
-        content=buf,
-        media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        headers={
-            "Content-Disposition": f'attachment; filename="interview_report_{session_id}.docx"'
-        },
-    )
-
-
 _CREATE_STEP_META: dict[str, tuple[int, str]] = {
     "begin": (5, "准备规划"),
     "opening_llm": (12, "生成开场白"),
@@ -618,7 +561,7 @@ def _plan_session_background(session_id: int, user_id: int, payload: dict, meta:
             target_company=payload.get("target_company") or "",
             job_description=payload.get("job_description") or "",
             practice_focus=meta.get("practice_focus") or "",
-            skip_coding=bool(meta.get("skip_coding")),
+            skip_coding=True,
             review_mode=bool(payload.get("review_mode")),
             avoid_topics=list(meta.get("avoid_topics") or []),
             asked_norms=set(meta.get("asked_norms") or []),
@@ -658,6 +601,50 @@ def _plan_session_background(session_id: int, user_id: int, payload: dict, meta:
         db.close()
 
 
+def _resolve_session_resume(
+    db: Session,
+    user_id: int,
+    payload: CreateSessionRequest,
+) -> Resume:
+    if payload.resume_version_id and payload.resume_version_id.strip():
+        from app.api.resume_versions import (
+            extract_profile,
+            flatten_resume,
+            load_version_payload,
+        )
+
+        vid = payload.resume_version_id.strip()
+        _meta, cn = load_version_payload(vid)
+        raw_text = flatten_resume(cn)
+        profile_json = json.dumps(extract_profile(cn), ensure_ascii=False)
+        key = f"version:{vid}"
+        existing = db.scalars(
+            select(Resume)
+            .where(Resume.user_id == user_id, Resume.filename == key)
+            .limit(1)
+        ).first()
+        if existing is not None:
+            existing.raw_text = raw_text
+            existing.profile_json = profile_json
+            existing.deleted_at = None
+            db.flush()
+            return existing
+        created = Resume(
+            user_id=user_id,
+            filename=key,
+            raw_text=raw_text,
+            profile_json=profile_json,
+        )
+        db.add(created)
+        db.flush()
+        return created
+
+    resume = db.get(Resume, payload.resume_id) if payload.resume_id is not None else None
+    if resume is None or resume.user_id != user_id or resume.deleted_at is not None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="简历不存在")
+    return resume
+
+
 @router.post("/session", response_model=SessionOut, status_code=status.HTTP_201_CREATED)
 def create_session(
     payload: CreateSessionRequest,
@@ -665,9 +652,7 @@ def create_session(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> SessionOut:
-    resume = db.get(Resume, payload.resume_id)
-    if resume is None or resume.user_id != current_user.id or resume.deleted_at is not None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="简历不存在")
+    resume = _resolve_session_resume(db, current_user.id, payload)
 
     # 先校验模型 Key，避免写入会话后才在后台任务里失败。
     _llm_config(db, current_user)
@@ -686,12 +671,11 @@ def create_session(
     asked_norms = _collect_asked_norms(
         db, current_user.id, payload.dedup_scope, (payload.target_role or "").strip()
     )
-    skip_coding = bool(payload.skip_coding) and payload.interview_mode == "full"
 
     logger.info(
         "create_session_start user=%s resume_id=%s mode=%s rounds=%s role=%s",
         current_user.id,
-        payload.resume_id,
+        resume.id,
         payload.interview_mode,
         payload.question_count,
         (payload.target_role or "").strip() or "(none)",
@@ -716,7 +700,7 @@ def create_session(
     trace_begin(
         session.id,
         user_id=current_user.id,
-        resume_id=payload.resume_id,
+        resume_id=resume.id,
         mode=payload.interview_mode,
         rounds=payload.question_count,
         role=(payload.target_role or "").strip(),
@@ -733,7 +717,7 @@ def create_session(
             "practice_focus": practice_focus,
             "avoid_topics": avoid_topics,
             "asked_norms": sorted(asked_norms),
-            "skip_coding": skip_coding,
+            "skip_coding": True,
         },
     )
 
@@ -743,7 +727,6 @@ def create_session(
         stage="",
         message="",
         settings_applied={
-            "skip_coding": skip_coding,
             "dedup_scope": payload.dedup_scope,
             "avoid_topic_count": len(avoid_topics),
             "review_mode": bool(payload.review_mode),
@@ -771,7 +754,6 @@ def get_create_progress(
             label="规划完成",
             step="finish",
             settings_applied={
-                "has_coding": "coding" in plan_types,
                 "plan_types": plan_types,
                 "question_count": session.question_count,
             },
@@ -1055,104 +1037,3 @@ def get_history(
         "page_size": page_size,
         "total_pages": max(1, (total + page_size - 1) // page_size),
     }
-
-
-@router.get("/growth")
-def get_growth(
-    current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
-) -> dict:
-    """成长曲线：聚合历史报告。不写入面试上下文，仅供复盘。"""
-    from app.services.growth import build_growth_timeline
-
-    sessions = db.scalars(
-        select(InterviewSession)
-        .where(
-            InterviewSession.user_id == current_user.id,
-            InterviewSession.status == "finished",
-        )
-        .order_by(InterviewSession.started_at.asc())
-        .limit(50)
-    ).all()
-    if not sessions:
-        return {
-            "session_count": 0,
-            "points": [],
-            "comparisons": [],
-            "recurring_gaps": [],
-            "dimension_progress": [],
-            "recency_dimensions": {},
-            "skill_tags": [],
-            "practice_suggestions": [
-                {
-                    "id": "default:full",
-                    "kind": "default",
-                    "title": "开始第一场独立全流程",
-                    "reason": "主路径：完整模拟面试，不依赖历史记忆",
-                    "interview_mode": "full",
-                    "interview_type": "full",
-                    "practice_focus": "",
-                    "priority": 1,
-                }
-            ],
-            "summary": {
-                "first_overall": None,
-                "latest_overall": None,
-                "total_delta": None,
-                "readiness": None,
-                "primary_role": "",
-                "trend": "insufficient",
-            },
-        }
-
-    reports = {
-        r.session_id: r
-        for r in db.scalars(
-            select(ScoreReport).where(
-                ScoreReport.session_id.in_([s.id for s in sessions])
-            )
-        ).all()
-    }
-    rows = []
-    for s in sessions:
-        report_row = reports.get(s.id)
-        if report_row is None:
-            continue
-        try:
-            report = json.loads(report_row.report_json)
-        except Exception:
-            continue
-        rows.append(
-            {
-                "session_id": s.id,
-                "mode": s.interview_mode,
-                "type": s.interview_type,
-                "target_role": getattr(s, "target_role", "") or "",
-                "started_at": s.started_at.isoformat() if s.started_at else None,
-                "finished_at": s.finished_at.isoformat() if s.finished_at else None,
-                "report": report,
-            }
-        )
-    return build_growth_timeline(rows)
-
-
-@router.post("/growth/insight")
-def growth_insight(
-    current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
-) -> dict:
-    """可选 AI 成长解读（当场生成，不推通知、不进面试记忆）。"""
-    from app.services.growth import build_growth_insight, build_growth_timeline
-
-    # 复用 get_growth 逻辑
-    data = get_growth(current_user=current_user, db=db)
-    if data.get("session_count", 0) < 1:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="暂无报告可解读")
-    llm = build_llm(_llm_config(db, current_user))
-    try:
-        insight = build_growth_insight(data, llm)
-    except Exception:
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY, detail="成长解读生成失败，请稍后重试"
-        )
-    return {"insight": insight}

@@ -1,19 +1,13 @@
-"""轻量补列：create_all 不会改已有表。兼容 SQLite 与 PostgreSQL。"""
+"""轻量补列：create_all 不会改已有表（仅支持 SQLite）。"""
 import time
-from sqlalchemy import inspect, text
+from sqlalchemy import text
 
 from app.db import engine
 
 
 def _table_columns(conn, table: str) -> set[str]:
-    dialect = conn.dialect.name
-    if dialect == "sqlite":
-        rows = conn.execute(text(f"PRAGMA table_info({table})")).fetchall()
-        return {str(row[1]) for row in rows}
-    insp = inspect(conn)
-    if not insp.has_table(table):
-        return set()
-    return {c["name"] for c in insp.get_columns(table)}
+    rows = conn.execute(text(f"PRAGMA table_info({table})")).fetchall()
+    return {str(row[1]) for row in rows}
 
 
 def _drop_column(conn, table: str, column: str) -> None:

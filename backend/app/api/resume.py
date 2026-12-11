@@ -1,30 +1,20 @@
 import json
 import logging
-import uuid
+from datetime import datetime, timezone
 from pathlib import Path
 
-from datetime import datetime, timezone
-
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
 from app.db import get_db
 from app.models import Resume, User
-from app.schemas.resume import (
-    ParseResult,
-    ProfileUpdate,
-    ResumeOut,
-)
-from app.services.llm.client import build_llm
-from app.services.llm.manager import resolve_user_llm_config
-from app.services.resume_service import build_profile, extract_text
+from app.schemas.resume import ResumeOut
 
 router = APIRouter(prefix="/api/resume", tags=["resume"])
 
 UPLOAD_DIR = Path(__file__).resolve().parents[2] / "data" / "uploads"
-ALLOWED_EXT = {".pdf"}
 
 
 def _to_out(r: Resume) -> ResumeOut:
@@ -68,85 +58,6 @@ def get_resume(
     return _to_out(_get_owned_resume(db, resume_id, current_user.id))
 
 
-@router.post("/upload", response_model=ResumeOut, status_code=status.HTTP_201_CREATED)
-def upload_resume(
-    file: UploadFile = File(...),
-    current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
-) -> ResumeOut:
-    suffix = Path(file.filename or "").suffix.lower()
-    if suffix not in ALLOWED_EXT:
-        raise HTTPException(
-            status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, detail="仅支持 PDF 文件"
-        )
-    content = file.file.read()
-    if not content:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="文件为空")
-
-    UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
-    path = UPLOAD_DIR / f"{uuid.uuid4().hex}{suffix}"
-    path.write_bytes(content)
-    try:
-        raw_text = extract_text(path)
-    except Exception:
-        path.unlink(missing_ok=True)
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="PDF 解析失败，请确认是文字版 PDF（不是扫描件/图片）",
-        )
-    if not raw_text:
-        path.unlink(missing_ok=True)
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="PDF 中没有提取到文字，请确认是文字版 PDF（不是扫描件/图片）",
-        )
-
-    resume = Resume(
-        user_id=current_user.id,
-        filename=file.filename,
-        stored_path=path.name,
-        raw_text=raw_text,
-    )
-    db.add(resume)
-    db.commit()
-    db.refresh(resume)
-    return _to_out(resume)
-
-
-@router.post("/{resume_id}/parse", response_model=ParseResult)
-def parse_resume(
-    resume_id: int,
-    current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
-) -> ParseResult:
-    resume = _get_owned_resume(db, resume_id, current_user.id)
-    try:
-        llm = build_llm(resolve_user_llm_config(db, current_user))
-        profile = build_profile(resume.raw_text, llm)
-    except Exception:
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY, detail="AI 画像生成失败，请稍后重试"
-        )
-    resume.profile_json = json.dumps(profile, ensure_ascii=False)
-    db.commit()
-    db.refresh(resume)
-    return ParseResult(resume=_to_out(resume), profile=profile)
-
-
-@router.put("/{resume_id}/profile", response_model=ResumeOut)
-def update_profile(
-    resume_id: int,
-    payload: ProfileUpdate,
-    current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
-) -> ResumeOut:
-    resume = _get_owned_resume(db, resume_id, current_user.id)
-    resume.profile_json = json.dumps(payload.profile, ensure_ascii=False)
-    db.commit()
-    db.refresh(resume)
-    return _to_out(resume)
-
-
 @router.delete("/{resume_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_resume(
     resume_id: int,
@@ -154,7 +65,6 @@ def delete_resume(
     db: Session = Depends(get_db),
 ) -> None:
     resume = _get_owned_resume(db, resume_id, current_user.id)
-    # 保留面试引用的简历快照，从列表移除，不级联删除历史面试。
     from app.models import InterviewSession
 
     used = db.scalars(
@@ -172,106 +82,3 @@ def delete_resume(
             (UPLOAD_DIR / Path(stored).name).unlink(missing_ok=True)
         except OSError:
             logging.getLogger(__name__).warning("resume file cleanup failed after deletion")
-
-
-@router.get("/{resume_id}/file")
-def download_resume_file(
-    resume_id: int,
-    current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
-):
-    """返回原始 PDF（有文件时）；旧简历无文件则 404。"""
-    from fastapi.responses import FileResponse
-
-    resume = _get_owned_resume(db, resume_id, current_user.id)
-    stored = (getattr(resume, "stored_path", None) or "").strip()
-    if not stored:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="该简历没有可预览的 PDF（上传时未保留文件）。可重新上传后再预览。",
-        )
-    path = UPLOAD_DIR / Path(stored).name
-    if not path.is_file():
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="PDF 文件已丢失，请重新上传")
-    return FileResponse(
-        path,
-        media_type="application/pdf",
-        filename=resume.filename or path.name,
-        content_disposition_type="inline",
-    )
-
-
-@router.get("/{resume_id}/pages")
-def resume_page_count(
-    resume_id: int,
-    current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
-):
-    """返回 PDF 页数，供前端图片预览分页。"""
-    resume = _get_owned_resume(db, resume_id, current_user.id)
-    stored = (getattr(resume, "stored_path", None) or "").strip()
-    if not stored:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="该简历没有可预览的 PDF")
-    path = UPLOAD_DIR / Path(stored).name
-    if not path.is_file():
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="PDF 文件已丢失，请重新上传")
-    try:
-        import fitz
-
-        with fitz.open(path) as doc:
-            pages = doc.page_count
-    except Exception:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="PDF 无法打开，请重新上传")
-    return {"pages": pages}
-
-
-@router.get("/{resume_id}/page/{page_no}")
-def resume_page_image(
-    resume_id: int,
-    page_no: int,
-    current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
-):
-    """把 PDF 指定页渲染成 PNG，避免依赖浏览器 PDF 插件。"""
-    from fastapi.responses import Response
-
-    resume = _get_owned_resume(db, resume_id, current_user.id)
-    stored = (getattr(resume, "stored_path", None) or "").strip()
-    if not stored:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="该简历没有可预览的 PDF")
-    path = UPLOAD_DIR / Path(stored).name
-    if not path.is_file():
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="PDF 文件已丢失，请重新上传")
-    try:
-        import fitz
-
-        with fitz.open(path) as doc:
-            if page_no < 1 or page_no > doc.page_count:
-                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="页码超出范围")
-            pix = doc[page_no - 1].get_pixmap(matrix=fitz.Matrix(2, 2), alpha=False)
-            data = pix.tobytes("png")
-    except HTTPException:
-        raise
-    except Exception:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="PDF 页面渲染失败")
-    return Response(
-        content=data,
-        media_type="image/png",
-        headers={"Cache-Control": "private, max-age=300"},
-    )
-
-
-@router.get("/{resume_id}/text-preview")
-def resume_text_preview(
-    resume_id: int,
-    current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
-) -> dict:
-    """无 PDF 时的文本预览兜底。"""
-    resume = _get_owned_resume(db, resume_id, current_user.id)
-    return {
-        "resume_id": resume.id,
-        "filename": resume.filename,
-        "has_file": bool((getattr(resume, "stored_path", None) or "").strip()),
-        "text": (resume.raw_text or "")[:20000],
-    }

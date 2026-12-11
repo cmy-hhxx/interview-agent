@@ -13,7 +13,7 @@ _ALLOWED = {
 
 _INTERNAL = re.compile(
     r"traceback|nameerror|typeerror|keyerror|attributeerror|not defined|"
-    r"sqlalchemy|psycopg|redis|get_redis|nonetype|uvicorn|fastapi|"
+    r"sqlalchemy|nonetype|uvicorn|fastapi|"
     r"file \".+\", line |internal server",
     re.I,
 )

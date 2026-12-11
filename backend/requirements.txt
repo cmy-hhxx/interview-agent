@@ -5,12 +5,7 @@ pydantic-settings
 PyJWT
 bcrypt
 python-multipart
-PyMuPDF
 openai
 faster-whisper
 edge-tts
-python-docx
-fpdf2
 cryptography
-psycopg2-binary
-redis>=5.0

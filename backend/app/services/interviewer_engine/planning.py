@@ -7,7 +7,6 @@ import time
 
 from app.prompts.interview import PLANNER_SYSTEM, ROUTER_SYSTEM
 from app.schemas.interview import InterviewState, PerQuestion
-from app.services.question_bank import pick_coding_question
 
 from .constants import BA_GU_CLAMP, PROJECT_CLAMP, _DIVERSE_PROJECT_ANGLES
 from .guards import (
@@ -252,8 +251,7 @@ class PlanningMixin:
         if mode == "full":
             router = self.llm.chat_json(ROUTER_SYSTEM, self._router_user(state))
             hr_n = 1
-            coding_slot = 0 if state.skip_coding else 1
-            budget = max(1, n - hr_n - coding_slot)
+            budget = max(1, n - hr_n)
             project_n = _clamp(int(router.get("project_count", 3)), *PROJECT_CLAMP)
             ba_gu_n = _clamp(int(router.get("ba_gu_count", 3)), *BA_GU_CLAMP)
             total_planned = project_n + ba_gu_n
@@ -416,30 +414,6 @@ class PlanningMixin:
         self._plan_ba_gu_n = int(ba_gu_n)
         self._plan_hr_n = int(hr_n)
 
-        # 全流程模式固定一道算法题：插在 HR 题之前（题库无可判题时跳过；可自定义关掉）
-        if mode == "full" and not state.skip_coding:
-            coding = pick_coding_question(exclude_slugs=self._avoid_coding_slugs(state))
-            if coding:
-                hr_idx = next(
-                    (i for i, q in enumerate(state.plan) if q["type"] == "hr"),
-                    len(state.plan),
-                )
-                state.plan.insert(
-                    hr_idx,
-                    {
-                        "qid": "",
-                        "type": "coding",
-                        "topic": f"算法题：{coding['title']}（{coding['difficulty']}）",
-                        "text": coding["description"],
-                        "slug": coding["slug"],
-                        "rubric": "",
-                    },
-                )
-
-        # 硬约束：skip_coding 时清掉任何 coding 题（含误插入）
-        if state.skip_coding:
-            state.plan = [q for q in state.plan if q.get("type") != "coding"]
-
         # 硬约束：规划后对照历史库做相似/相同检查，命中剔除；空位按原题型重新出
         target_n = max(3, int(state.total_rounds))
         state.plan = self._dedupe_plan(state.plan, state.avoid_topics or [])
@@ -454,8 +428,6 @@ class PlanningMixin:
 
             state.plan = self._fallback_plan(mode)
             log_guard(state.session_id, "fallback_plan", mode=mode, plan_len=len(state.plan))
-            if state.skip_coding:
-                state.plan = [q for q in state.plan if q.get("type") != "coding"]
 
         for i, q in enumerate(state.plan):
             q["qid"] = f"q{i + 1}"
@@ -663,7 +635,7 @@ class PlanningMixin:
         need_proj = max(0, project_quota - _count("project"))
         if need_proj > 0:
             for item in self._regenerate_project_items(state, need_proj, avoid, plan):
-                self._insert_before_types(plan, item, ("ba_gu", "hr", "coding"))
+                self._insert_before_types(plan, item, ("ba_gu", "hr"))
                 avoid.append(self._plan_blob(item))
 
         # 2) 只补「八股配额」缺口：另抽八股，不得拿来填项目空
@@ -691,7 +663,7 @@ class PlanningMixin:
                     for item in more:
                         if len(plan) >= target_n:
                             break
-                        self._insert_before_types(plan, item, ("ba_gu", "hr", "coding"))
+                        self._insert_before_types(plan, item, ("ba_gu", "hr"))
                         avoid.append(self._plan_blob(item))
                     continue
             filled = False
@@ -774,14 +746,6 @@ class PlanningMixin:
         ga = {a[i : i + 2] for i in range(len(a) - 1)}
         gb = {b[i : i + 2] for i in range(len(b) - 1)}
         return len(ga & gb) >= 4
-
-    def _avoid_coding_slugs(self, state: InterviewState) -> set[str]:
-        slugs: set[str] = set()
-        for t in state.avoid_topics or []:
-            s = str(t)
-            if s.startswith("coding:"):
-                slugs.add(s.split(":", 1)[1].strip())
-        return slugs
 
     def _dedupe_plan(self, plan: list[dict], avoid_topics: list) -> list[dict]:
         """剔除与历史冲突、以及本场已留同题/换句。八股按题库条目去重，不整类封杀。保底至少 1 题。"""

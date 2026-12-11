@@ -1,4 +1,4 @@
-"""面试推进：自我介绍、作答、追问、算法题、出题。"""
+"""面试推进：自我介绍、作答、追问、出题。"""
 from __future__ import annotations
 
 from app.prompts.interview import (
@@ -260,38 +260,6 @@ class RuntimeMixin:
         state.history.append({"role": "interviewer", "text": SUMMARIZING_TEXT})
         return state, SUMMARIZING_TEXT
 
-    def handle_coding(self, state: InterviewState, verdict: str, score: float, review: dict):
-        """算法题提交后的引擎推进：评分入账、cursor+1、出下一题或进反问环节。
-
-        verdict: 判题结果（accepted/wrong_answer/timeout/runtime_error）
-        score: AI 评审给出的 1-10 分
-        review: AI 评审 dict（highlight/issues 进 strengths/weaknesses 供终评官参考）
-        """
-        q = state.plan[state.cursor]
-        qid = f"q{state.cursor + 1}"
-        pq = state.per_question[qid]
-        ans = f"[代码提交] 判定：{verdict}"
-        pq["answers"].append(ans)
-        pq["score"] = float(score)
-        highlight = str(review.get("highlight", "")).strip()
-        issues = [str(x) for x in review.get("issues", []) if str(x).strip()]
-        pq["strengths"] = [highlight] if highlight else []
-        pq["weaknesses"] = issues[:2]
-        if not pq.get("pending_asked_text"):
-            pq["pending_asked_text"] = q.get("topic") or "算法题"
-        self._close_turn(pq, ans, float(score), pq["strengths"], pq["weaknesses"])
-        state.history.append({"role": "candidate", "text": f"[算法题作答] 判定：{verdict}"})
-        state.rounds_used += 1
-        pq["summary"] = self._make_summary(state, qid, pq)
-        state.cursor += 1
-        if state.cursor < len(state.plan):
-            message = self._ask_question(state)
-            state.history.append({"role": "interviewer", "text": message})
-            return state, message
-        state.stage = "SUMMARIZING"
-        state.history.append({"role": "interviewer", "text": SUMMARIZING_TEXT})
-        return state, SUMMARIZING_TEXT
-
     def _close_turn(
         self,
         pq: dict,
@@ -358,16 +326,6 @@ class RuntimeMixin:
         q = state.plan[state.cursor]
         qid = q["qid"]
         pq = state.per_question[qid]
-        if q["type"] == "coding":
-            # 算法题：题面在编码界面展示，面试官只做简短引导，不重复题面
-            message = (
-                f"接下来是一道算法题：{q['topic']}。"
-                "请在编辑器里完成实现，先点「运行」自测示例，确认无误后点「提交」。"
-            )
-            pq["pending_asked_text"] = message
-            pq["pending_reference_answer"] = ""
-            self._stream_interviewer_message(message)
-            return message
         # 八股库真题：用规划阶段润色后的口头题面；参考答案优先题库要点
         bank_q = str(q.get("bank_question") or "").strip()
         if q.get("type") == "ba_gu" and bank_q:

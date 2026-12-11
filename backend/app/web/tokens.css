@@ -1,0 +1,237 @@
+/* ==========================================================================
+   Shared design tokens (ported from eval_data_server/dashboard base.css)
+   Layering by 1–3% tonal steps, never by borders or pure black.
+   Radii are concentric: card 24 -> inset 16 -> well 8 -> inset 4 -> chip/knob 4;
+   controls take 32px/40px with 4px inset. Spacing: 4/8/12/16/24/32px.
+   ========================================================================== */
+:root,
+:root[data-mode="light"] {
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", "PingFang SC",
+    "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif;
+  --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+
+  /* Type scale: exactly six sizes for all UI shells. */
+  --fs-micro: 12px;
+  --fs-body: 14px;
+  --fs-title: 16px;
+  --fs-num-s: 20px;
+  --fs-num-m: 24px;
+  --fs-num-l: 32px;
+
+  /* Spacing scale: strictly 4 / 8 / 12 / 16 / 24 / 32px. */
+  --sp-1: 0.25rem;
+  --sp-3: 0.5rem;
+  --sp-4: 0.75rem;
+  --sp-5: 1rem;
+  --sp-6: 1.5rem;
+  --sp-7: 2rem;
+
+  /* Size scale: 16 / 24 / 32 / 40px for icons, avatars and controls. */
+  --sz-1: 1rem;
+  --sz-2: 1.5rem;
+  --sz-3: 2rem;
+  --sz-4: 2.5rem;
+
+  /* Stacking */
+  --z-raise: 4;
+  --z-sticky: 20;
+  --z-overlay: 50;
+  --z-tip: 60;
+
+  /* Layout & card rhythm */
+  --page-max: 92.5rem;
+  --gutter: var(--sp-6);
+  --gap: var(--sp-6);
+  --px: var(--sp-5);
+  --py: var(--sp-5);
+  --py-lg: var(--sp-6);
+  --card-px: var(--sp-5);
+  --card-py: var(--sp-5);
+  --card-head-gap: var(--sp-5);
+  --r-card: 1.5rem;
+  --r-well: 0.5rem;
+  --r-chip: 0.25rem;
+  --r-ctl: 0.5rem;
+  --r-knob: 0.25rem;
+  --r-tip: 0.75rem;
+
+  /* Motion */
+  --snap: 120ms cubic-bezier(0.2, 0, 0, 1);
+  --spring: 520ms linear(0, 0.009, 0.035 2.1%, 0.141 4.4%, 0.723 15.5%, 0.938 20.7%, 1.017 24.3%, 1.061 28.5%,
+      1.074 32.6%, 1.067 37.6%, 1.014 51.5%, 0.995 60.9%, 1.001 82%, 1);
+  --ease-out: 640ms cubic-bezier(0.16, 1, 0.3, 1);
+  --ss-travel: cubic-bezier(0.45, 0, 0.1, 1);
+  --ss-arrive: cubic-bezier(0.25, 0.8, 0.25, 1);
+  --ss-ui: cubic-bezier(0.2, 0, 0, 1);
+
+  /* Light palette — cool gray stepped 1–3% */
+  --bg: #f3f4f6;
+  --card: #f7f8fa;
+  --well: #eef0f3;
+  --well-2: #e7eaee;
+  --lift: #fbfbfc;
+  --ink: #1b2129;
+  --ink-2: #474f5b;
+  --muted: #697280;
+  --faint: #7c8492;
+  --accent: #3552d8;
+  --on-accent: #ffffff;
+  --danger: #b3261e;
+  --loc-ulq: #1d7d72;
+  --loc-vir: #6a43b8;
+  --accent-soft: color-mix(in oklab, var(--accent) 12%, var(--card));
+  --shadow: 0 1px 1px rgba(23, 28, 36, 0.03), 0 0.75rem 2rem -1.125rem rgba(23, 28, 36, 0.14);
+  --shadow-pop: 0 0.125rem 0.25rem rgba(23, 28, 36, 0.05), 0 1.125rem 2.5rem -1rem rgba(23, 28, 36, 0.22);
+
+  --sev-0: #a01e26;
+  --sev-1: #bf3822;
+  --sev-2: #d35e2c;
+  --sev-3: #da8249;
+  --sev-4: #dea372;
+  --sev-none: #dfe3e8;
+  --release: #b3261e;
+
+  --w-title: 600;
+  --w-medium: 500;
+  --w-body: 400;
+  --w-light: 300;
+  color-scheme: light;
+
+  --swatch-ring: inset 0 0 0 1px color-mix(in oklab, var(--ink) 16%, transparent);
+  --t0: color-mix(in oklab, var(--ink) 82%, var(--card));
+  --t1: color-mix(in oklab, var(--ink) 60%, var(--card));
+  --t2: color-mix(in oklab, var(--ink) 42%, var(--card));
+  --t3: color-mix(in oklab, var(--ink) 27%, var(--card));
+  --t4: color-mix(in oklab, var(--ink) 12%, var(--card));
+  --hover: color-mix(in oklab, var(--ink) 4%, transparent);
+  --active: color-mix(in oklab, var(--ink) 7.5%, transparent);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-mode="light"]) {
+    --bg: #131619;
+    --card: #171a1f;
+    --well: #1c2026;
+    --well-2: #22272e;
+    --lift: #1b1f24;
+    --ink: #e5e8ec;
+    --ink-2: #b3bac4;
+    --muted: #858d98;
+    --faint: #828b98;
+    --accent: #8ea2ff;
+    --on-accent: #131619;
+    --danger: #ff8f7d;
+    --loc-ulq: #62c6b6;
+    --loc-vir: #b49cff;
+    --accent-soft: color-mix(in oklab, var(--accent) 12%, var(--card));
+    --shadow: 0 1px 1px rgba(0, 0, 0, 0.18), 0 0.875rem 2.125rem -1.25rem rgba(0, 0, 0, 0.6);
+    --shadow-pop: 0 0.125rem 0.375rem rgba(0, 0, 0, 0.3), 0 1.25rem 2.75rem -1.125rem rgba(0, 0, 0, 0.7);
+    --sev-0: #ffa99b;
+    --sev-1: #fa8565;
+    --sev-2: #d17449;
+    --sev-3: #a7673e;
+    --sev-4: #7e583c;
+    --sev-none: #2a3038;
+    --release: #ff8f7d;
+    --w-title: 500;
+    --w-medium: 400;
+    --w-body: 300;
+    --w-light: 200;
+    color-scheme: dark;
+  }
+}
+
+:root[data-mode="dark"] {
+  --bg: #131619;
+  --card: #171a1f;
+  --well: #1c2026;
+  --well-2: #22272e;
+  --lift: #1b1f24;
+  --ink: #e5e8ec;
+  --ink-2: #b3bac4;
+  --muted: #858d98;
+  --faint: #828b98;
+  --accent: #8ea2ff;
+  --on-accent: #131619;
+  --danger: #ff8f7d;
+  --loc-ulq: #62c6b6;
+  --loc-vir: #b49cff;
+  --accent-soft: color-mix(in oklab, var(--accent) 12%, var(--card));
+  --shadow: 0 1px 1px rgba(0, 0, 0, 0.18), 0 0.875rem 2.125rem -1.25rem rgba(0, 0, 0, 0.6);
+  --shadow-pop: 0 0.125rem 0.375rem rgba(0, 0, 0, 0.3), 0 1.25rem 2.75rem -1.125rem rgba(0, 0, 0, 0.7);
+  --sev-0: #ffa99b;
+  --sev-1: #fa8565;
+  --sev-2: #d17449;
+  --sev-3: #a7673e;
+  --sev-4: #7e583c;
+  --sev-none: #2a3038;
+  --release: #ff8f7d;
+  --w-title: 500;
+  --w-medium: 400;
+  --w-body: 300;
+  --w-light: 200;
+  color-scheme: dark;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: var(--w-body) var(--fs-body)/1.55 var(--font);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-variant-numeric: tabular-nums;
+}
+
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; border: 0; background: none; padding: 0; }
+a { color: inherit; text-decoration: none; }
+h1, h2, h3, h4, p { margin: 0; }
+
+:focus-visible {
+  outline: 0.125rem solid var(--accent);
+  outline-offset: 0.125rem;
+  border-radius: var(--r-chip);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.num { font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1; }
+.mono { font-family: var(--mono); font-size: var(--fs-body); }
+
+@supports (-moz-appearance: none) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in oklab, var(--ink) 26%, transparent) transparent;
+  }
+}
+*::-webkit-scrollbar { width: 0.625rem; height: 0.625rem; }
+*::-webkit-scrollbar-track { background: transparent; }
+*::-webkit-scrollbar-thumb {
+  border: 0.125rem solid transparent;
+  border-radius: 999px;
+  background-clip: padding-box;
+  background: color-mix(in oklab, var(--ink) 22%, transparent);
+}
+*::-webkit-scrollbar-thumb:hover { background: color-mix(in oklab, var(--ink) 38%, transparent); }
+*::-webkit-scrollbar-thumb:active { background: color-mix(in oklab, var(--ink) 46%, transparent); }
+*::-webkit-scrollbar-button { display: none; }
+*::-webkit-scrollbar-corner { background: transparent; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+html[data-still] *, html[data-still] *::before, html[data-still] *::after {
+  animation: none !important;
+  transition: none !important;
+}

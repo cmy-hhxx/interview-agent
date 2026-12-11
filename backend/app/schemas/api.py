@@ -1,10 +1,11 @@
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 class CreateSessionRequest(BaseModel):
-    resume_id: int
-    interview_mode: str = Field(pattern="^(full|specialized)$")  # 全流程混合 | 专项专场
-    interview_type: str = Field(pattern="^(full|ba_gu|project|hr)$")
+    resume_id: int | None = None
+    resume_version_id: str | None = None
+    interview_mode: str = Field(default="full", pattern="^(full|specialized)$")  # 全流程混合 | 专项专场
+    interview_type: str = Field(default="full", pattern="^(full|ba_gu|project|hr)$")
     question_count: int = Field(default=8, ge=4, le=20)  # 总轮次上限
     # 目标岗位 / 企业：开练时写入，引擎规划与提问会消费
     target_role: str = Field(default="", max_length=128)
@@ -13,9 +14,14 @@ class CreateSessionRequest(BaseModel):
     job_description: str = Field(default="", max_length=4000)
     practice_focus: str = Field(default="", max_length=500)
     # 自定义设置
-    skip_coding: bool = False  # 全流程下去掉算法环节
     dedup_scope: str = Field(default="all", pattern="^(none|last5|last10|all)$")
     review_mode: bool = False  # 按成长档案短板复习
+
+    @model_validator(mode="after")
+    def require_resume_source(self) -> "CreateSessionRequest":
+        if self.resume_id is None and not (self.resume_version_id or "").strip():
+            raise ValueError("请提供 resume_id 或 resume_version_id")
+        return self
 
 
 class SessionOut(BaseModel):
@@ -55,37 +61,3 @@ class AnswerOut(BaseModel):
     status: str
     finished: bool = False
     report: dict | None = None
-
-
-class CodeRunRequest(BaseModel):
-    slug: str
-    code: str = Field(min_length=1, max_length=20000)
-    language: str = Field(default="python", pattern="^(python|java|cpp|go)$")
-    coding_mode: str = Field(default="function", pattern="^(function|scratch)$")
-
-
-class CodeRunResponse(BaseModel):
-    slug: str
-    verdict: str
-    passed: int = 0
-    total: int = 0
-    results: list[dict] = []
-    message: str | None = None
-
-
-class CodeSubmitRequest(BaseModel):
-    slug: str
-    code: str = Field(min_length=1, max_length=20000)
-    language: str = Field(default="python", pattern="^(python|java|cpp|go)$")
-    coding_mode: str = Field(default="function", pattern="^(function|scratch)$")
-    submission_id: str | None = Field(default=None, min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
-    expected_version: int | None = Field(default=None, ge=1)
-
-
-class CodeSubmitResponse(BaseModel):
-    judge: dict
-    review: dict
-    message: str
-    stage: str
-    status: str
-    finished: bool = False

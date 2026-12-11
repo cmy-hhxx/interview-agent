@@ -22,8 +22,9 @@ class Settings(BaseSettings):
     default_llm_model: str = ""  # 空=使用所选 provider 的 OPENCODE_GO_MODEL / DEEPSEEK_MODEL
 
     whisper_model: str = "small"  # tiny | base | small（越大越准越慢；上传兜底用）
-    # 空=开发开、生产关；true/false 强制覆盖（云端先下掉语音）
+    # 默认开启语音；仅显式设 false/0/no/off 时关闭
     voice_enabled: str = ""
+    resume_versions_dir: str = ""
     # 逗号分隔；生产经 Nginx 同源时可留空
     cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
     public_origin: str = ""  # 可选：单个对外域名，自动并入 CORS
@@ -56,12 +57,7 @@ class Settings(BaseSettings):
     rocketmq_tag_mismatch_topic: str = ""
     rocketmq_producer_group: str = "face-agent-tag-mismatch"
 
-    # Redis（会话 checkpoint；未配置则回落文件）
-    redis_url: str = ""
-
-    # auto：生产使用隔离容器，开发仅运行本地受信任代码。
-    code_runner_backend: str = "auto"  # auto | docker | local | disabled
-    code_runner_image: str = "deepask-code-runner:local"
+    # Redis / 沙盒配置已移除（纯 SQLite + 语音对话模式）
 
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -89,11 +85,9 @@ class Settings(BaseSettings):
     @property
     def voice_on(self) -> bool:
         raw = (self.voice_enabled or "").strip().lower()
-        if raw in {"1", "true", "yes", "on"}:
-            return True
         if raw in {"0", "false", "no", "off"}:
             return False
-        return not self.is_production
+        return True
 
 
 settings = Settings()

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>面试报告</title>
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body class="iv-page">
+  <header class="iv-bar">
+    <section class="iv-bar-left">
+      <a class="iv-btn" href="./">← 返回列表</a>
+      <h1 class="iv-title" id="iv-report-title">面试报告</h1>
+    </section>
+    <section class="iv-bar-right">
+      <span class="iv-chip" id="iv-report-status">待加载</span>
+    </section>
+  </header>
+
+  <main class="iv-main">
+    <section class="iv-stack" id="iv-report-root">
+      <section class="iv-empty" id="iv-report-empty">正在读取报告</section>
+    </section>
+  </main>
+
+  <section class="iv-toast" id="iv-toast" role="alert"></section>
+  <script type="module" src="report.js"></script>
+</body>
+</html>

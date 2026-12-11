@@ -4,9 +4,12 @@ from contextlib import suppress
 from logging.handlers import RotatingFileHandler
 from contextlib import asynccontextmanager
 
+from pathlib import Path
+
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 from fastapi import Depends, HTTPException
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
@@ -14,11 +17,10 @@ from sqlalchemy.orm import Session
 from app import models  # noqa: F401  确保模型注册进 Base.metadata
 from app.api import (
     auth,
-    code,
     interview,
-    interview_ws,
     meta,
     resume,
+    resume_versions,
     settings as settings_api,
     voice,
 )
@@ -122,9 +124,8 @@ if _cors:
 
 app.include_router(auth.router)
 app.include_router(resume.router)
+app.include_router(resume_versions.router)
 app.include_router(interview.router)
-app.include_router(interview_ws.router)
-app.include_router(code.router)
 app.include_router(voice.router)
 app.include_router(settings_api.router)
 app.include_router(meta.router)
@@ -150,3 +151,8 @@ def readiness(db: Session = Depends(get_db)) -> dict:
     except Exception as exc:
         raise HTTPException(503, "数据库或数据库结构未就绪") from exc
     return {"status": "ready"}
+
+
+_WEB_DIR = Path(__file__).resolve().parent / "web"
+if _WEB_DIR.is_dir():
+    app.mount("/", StaticFiles(directory=str(_WEB_DIR), html=True), name="web")

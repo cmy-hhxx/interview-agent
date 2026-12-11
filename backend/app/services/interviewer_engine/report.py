@@ -53,8 +53,6 @@ class ReportMixin:
         return self.finish_interview(state)
 
     def _report_user(self, state: InterviewState) -> str:
-        from app.services.code_judger import get_problem
-
         qa_lines = [
             "【说明】A=简历背景；B=每轮题干；C=该轮作答（唯一证据）；D=引擎预评分。"
             "主问与每一次追问已拆成独立轮次；报告 per_question 必须按轮次拆条，禁止把多轮合并。"
@@ -104,23 +102,15 @@ class ReportMixin:
                     )
                     if is_non_answer([ans]):
                         qa_lines.append("【硬约束】本轮为跳过/敷衍 → score=1，strengths=[]")
-            if q["type"] == "coding" and q.get("slug"):
-                problem = get_problem(q["slug"])
-                if problem and problem.get("reference"):
-                    qa_lines.append(
-                        "【参考解法——仅供写 reference_answer，禁止写入 strengths】\n"
-                        + problem["reference"][:1500]
-                    )
-            elif q["type"] != "coding":
-                # 非算法题：从知识库原文块取参考答案素材（终评官 reference_answer 用）
-                from app.services.knowledge_retrieval import format_answer_material
+            # 从知识库原文块取参考答案素材（终评官 reference_answer 用）
+            from app.services.knowledge_retrieval import format_answer_material
 
-                material = format_answer_material(f"{q['topic']} {q['text']}")
-                if material:
-                    qa_lines.append(
-                        "【参考答案素材（知识库原文，供 reference_answer 参考，不得写入 strengths）】\n"
-                        + material
-                    )
+            material = format_answer_material(f"{q['topic']} {q['text']}")
+            if material:
+                qa_lines.append(
+                    "【参考答案素材（知识库原文，供 reference_answer 参考，不得写入 strengths）】\n"
+                    + material
+                )
         return (
             "【A. 简历与画像——仅背景】\n"
             + self._ctx_block(state)
