@@ -16,6 +16,7 @@ class CreateSessionRequest(BaseModel):
     # 自定义设置
     dedup_scope: str = Field(default="all", pattern="^(none|last5|last10|all)$")
     review_mode: bool = False  # 按成长档案短板复习
+    prepare: bool = False  # 后台提前预约准备
 
     @model_validator(mode="after")
     def require_resume_source(self) -> "CreateSessionRequest":

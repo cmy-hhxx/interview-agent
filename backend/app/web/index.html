@@ -74,18 +74,33 @@
             <p class="iv-progress-text" id="iv-progress-text">准备规划</p>
           </section>
 
-          <button type="submit" class="iv-btn iv-btn-primary iv-btn-lg" id="iv-start-btn">开始语音面试</button>
+          <section class="iv-seg">
+            <button type="button" class="iv-btn iv-btn-lg" id="iv-reserve-btn">预约一场</button>
+            <button type="submit" class="iv-btn iv-btn-primary iv-btn-lg" id="iv-start-btn">开始语音面试</button>
+          </section>
         </form>
       </section>
 
-      <aside class="iv-card">
-        <header class="iv-card-head">
-          <h2>历史面试</h2>
-          <span class="iv-chip" id="iv-history-count">0 场</span>
-        </header>
-        <ul class="iv-history-list" id="iv-history-list">
-          <li class="iv-empty">加载历史记录</li>
-        </ul>
+      <aside class="iv-stack">
+        <section class="iv-card">
+          <header class="iv-card-head">
+            <h2>已预约</h2>
+            <span class="iv-chip" id="iv-reserve-count">0 场</span>
+          </header>
+          <ul class="iv-history-list" id="iv-reserve-list">
+            <li class="iv-empty">还没有预约</li>
+          </ul>
+        </section>
+
+        <section class="iv-card">
+          <header class="iv-card-head">
+            <h2>历史面试</h2>
+            <span class="iv-chip" id="iv-history-count">0 场</span>
+          </header>
+          <ul class="iv-history-list" id="iv-history-list">
+            <li class="iv-empty">加载历史记录</li>
+          </ul>
+        </section>
       </aside>
     </section>
   </main>

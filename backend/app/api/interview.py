@@ -533,6 +533,26 @@ def _read_create_progress(session_id: int) -> tuple[int, str, str]:
     return best_progress, best_label, best_step
 
 
+def _warm_opening_tts(state: InterviewState) -> None:
+    """Pre-synthesize opening voice so the call page hits local TTS cache."""
+    from app.config import settings
+
+    if not settings.voice_on:
+        return
+    opening = next(
+        (str(m.get("text") or "").strip() for m in reversed(state.history or []) if m.get("role") == "interviewer"),
+        "",
+    )
+    if not opening:
+        return
+    try:
+        from app.services.tts import synthesize
+
+        synthesize(opening[:500])
+    except Exception:  # noqa: BLE001
+        logger.debug("pre-warm opening tts skipped", exc_info=True)
+
+
 def _plan_session_background(session_id: int, user_id: int, payload: dict, meta: dict) -> None:
     from app.services.create_timing_log import step as trace_step
 
@@ -566,9 +586,13 @@ def _plan_session_background(session_id: int, user_id: int, payload: dict, meta:
             avoid_topics=list(meta.get("avoid_topics") or []),
             asked_norms=set(meta.get("asked_norms") or []),
         )
+        db.refresh(session)
+        if session.status != "creating":
+            return
         _save_state(session, state)
-        session.status = "active"
+        session.status = "prepared" if meta.get("prepare") else "active"
         db.commit()
+        _warm_opening_tts(state)
         logger.info(
             "create_session_done session=%s elapsed_s=%.2f plan_len=%d chains=%d",
             session.id,
@@ -645,6 +669,137 @@ def _resolve_session_resume(
     return resume
 
 
+def _prepare_key(
+    *,
+    resume_id: int,
+    resume_version_id: str | None,
+    target_role: str,
+    question_count: int,
+    practice_focus: str,
+) -> str:
+    return json.dumps(
+        {
+            "v": (resume_version_id or "").strip() or f"id:{resume_id}",
+            "role": target_role.strip(),
+            "n": question_count,
+            "focus": practice_focus.strip(),
+        },
+        ensure_ascii=False,
+        sort_keys=True,
+    )[:255]
+
+
+def _queue_planning(
+    db: Session,
+    user: User,
+    resume: Resume,
+    payload_dict: dict,
+    *,
+    prepare: bool,
+    prepare_key: str,
+    background_tasks: BackgroundTasks,
+) -> tuple[InterviewSession, int]:
+    dedup_scope = str(payload_dict.get("dedup_scope") or "all")
+    target_role = str(payload_dict.get("target_role") or "").strip()
+    target_company = str(payload_dict.get("target_company") or "").strip()
+    practice_focus = str(payload_dict.get("practice_focus") or "").strip()
+    if payload_dict.get("review_mode"):
+        review_hint = _review_focus_hint(db, user.id)
+        if review_hint:
+            practice_focus = (
+                f"{practice_focus}\n{review_hint}".strip() if practice_focus else review_hint
+            )[:500]
+
+    avoid_topics = _collect_avoid_topics(db, user.id, dedup_scope)
+    asked_norms = _collect_asked_norms(db, user.id, dedup_scope, target_role)
+    logger.info(
+        "create_session_start user=%s resume_id=%s mode=%s rounds=%s role=%s prepare=%s",
+        user.id,
+        resume.id,
+        payload_dict["interview_mode"],
+        payload_dict["question_count"],
+        target_role or "(none)",
+        prepare,
+    )
+    session = InterviewSession(
+        user_id=user.id,
+        resume_id=resume.id,
+        interview_mode=payload_dict["interview_mode"],
+        interview_type=payload_dict["interview_type"],
+        question_count=payload_dict["question_count"],
+        status="creating",
+        target_role=target_role,
+        target_company=target_company,
+        prepare_key=prepare_key if prepare else "",
+        creation_deadline=time.time() + CREATION_TIMEOUT_SECONDS,
+    )
+    db.add(session)
+    db.commit()
+    db.refresh(session)
+    trace_begin(
+        session.id,
+        user_id=user.id,
+        resume_id=resume.id,
+        mode=payload_dict["interview_mode"],
+        rounds=payload_dict["question_count"],
+        role=target_role,
+        company=target_company,
+    )
+    background_tasks.add_task(
+        _plan_session_background,
+        session.id,
+        user.id,
+        payload_dict,
+        {
+            "resume_id": resume.id,
+            "practice_focus": practice_focus,
+            "avoid_topics": avoid_topics,
+            "asked_norms": sorted(asked_norms),
+            "skip_coding": True,
+            "prepare": prepare,
+        },
+    )
+    return session, len(avoid_topics)
+
+
+def _activate(db: Session, session: InterviewSession) -> None:
+    session.status = "active"
+    session.started_at = datetime.now(timezone.utc)
+    db.commit()
+
+
+def _replenish(
+    db: Session,
+    user: User,
+    resume: Resume | None,
+    payload_dict: dict,
+    prepare_key: str,
+    background_tasks: BackgroundTasks,
+) -> None:
+    if resume is None or not prepare_key:
+        return
+    exists = db.scalars(
+        select(InterviewSession.id)
+        .where(
+            InterviewSession.user_id == user.id,
+            InterviewSession.prepare_key == prepare_key,
+            InterviewSession.status.in_(("creating", "prepared")),
+        )
+        .limit(1)
+    ).first()
+    if exists is not None:
+        return
+    _queue_planning(
+        db,
+        user,
+        resume,
+        payload_dict,
+        prepare=True,
+        prepare_key=prepare_key,
+        background_tasks=background_tasks,
+    )
+
+
 @router.post("/session", response_model=SessionOut, status_code=status.HTTP_201_CREATED)
 def create_session(
     payload: CreateSessionRequest,
@@ -653,74 +808,71 @@ def create_session(
     db: Session = Depends(get_db),
 ) -> SessionOut:
     resume = _resolve_session_resume(db, current_user.id, payload)
-
-    # 先校验模型 Key，避免写入会话后才在后台任务里失败。
     _llm_config(db, current_user)
-
-    practice_focus = (payload.practice_focus or "").strip()
-    if payload.review_mode:
-        review_hint = _review_focus_hint(db, current_user.id)
-        if review_hint:
-            practice_focus = (
-                f"{practice_focus}\n{review_hint}".strip()
-                if practice_focus
-                else review_hint
-            )[:500]
-
-    avoid_topics = _collect_avoid_topics(db, current_user.id, payload.dedup_scope)
-    asked_norms = _collect_asked_norms(
-        db, current_user.id, payload.dedup_scope, (payload.target_role or "").strip()
-    )
-
-    logger.info(
-        "create_session_start user=%s resume_id=%s mode=%s rounds=%s role=%s",
-        current_user.id,
-        resume.id,
-        payload.interview_mode,
-        payload.question_count,
-        (payload.target_role or "").strip() or "(none)",
-    )
-
-    # 先落库拿到 session.id 并立刻 commit，释放 SQLite 写锁；
-    # 否则引擎里 LLM/题库检索会把事务拖很久，并发请求直接 database is locked。
-    session = InterviewSession(
-        user_id=current_user.id,
+    key = _prepare_key(
         resume_id=resume.id,
-        interview_mode=payload.interview_mode,
-        interview_type=payload.interview_type,
+        resume_version_id=payload.resume_version_id,
+        target_role=payload.target_role or "",
         question_count=payload.question_count,
-        status="creating",
-        target_role=(payload.target_role or "").strip(),
-        target_company=(payload.target_company or "").strip(),
-        creation_deadline=time.time() + CREATION_TIMEOUT_SECONDS,
+        practice_focus=payload.practice_focus or "",
     )
-    db.add(session)
-    db.commit()
-    db.refresh(session)
-    trace_begin(
-        session.id,
-        user_id=current_user.id,
-        resume_id=resume.id,
-        mode=payload.interview_mode,
-        rounds=payload.question_count,
-        role=(payload.target_role or "").strip(),
-        company=(payload.target_company or "").strip(),
-    )
+    payload_dict = payload.model_dump()
+    if payload.prepare:
+        session, avoid_n = _queue_planning(
+            db,
+            current_user,
+            resume,
+            payload_dict,
+            prepare=True,
+            prepare_key=key,
+            background_tasks=background_tasks,
+        )
+        return SessionOut(
+            session_id=session.id,
+            status="creating",
+            stage="",
+            message="",
+            settings_applied={
+                "reservation": True,
+                "dedup_scope": payload.dedup_scope,
+                "avoid_topic_count": avoid_n,
+                "question_count": payload.question_count,
+            },
+        )
 
-    background_tasks.add_task(
-        _plan_session_background,
-        session.id,
-        current_user.id,
-        payload.model_dump(),
-        {
-            "resume_id": resume.id,
-            "practice_focus": practice_focus,
-            "avoid_topics": avoid_topics,
-            "asked_norms": sorted(asked_norms),
-            "skip_coding": True,
-        },
-    )
+    ready = db.scalars(
+        select(InterviewSession)
+        .where(
+            InterviewSession.user_id == current_user.id,
+            InterviewSession.status == "prepared",
+            InterviewSession.prepare_key == key,
+        )
+        .order_by(InterviewSession.id.asc())
+        .limit(1)
+    ).first()
+    if ready is not None:
+        _activate(db, ready)
+        _replenish(db, current_user, resume, payload_dict, key, background_tasks)
+        return SessionOut(
+            session_id=ready.id,
+            status="active",
+            stage="",
+            message="",
+            settings_applied={
+                "from_reservation": True,
+                "question_count": ready.question_count,
+            },
+        )
 
+    session, avoid_n = _queue_planning(
+        db,
+        current_user,
+        resume,
+        payload_dict,
+        prepare=False,
+        prepare_key="",
+        background_tasks=background_tasks,
+    )
     return SessionOut(
         session_id=session.id,
         status="creating",
@@ -728,7 +880,7 @@ def create_session(
         message="",
         settings_applied={
             "dedup_scope": payload.dedup_scope,
-            "avoid_topic_count": len(avoid_topics),
+            "avoid_topic_count": avoid_n,
             "review_mode": bool(payload.review_mode),
             "question_count": payload.question_count,
         },
@@ -745,7 +897,7 @@ def get_create_progress(
     if session.status == "creating" and session.creation_deadline and session.creation_deadline <= time.time():
         fail_creation(db, session_id, expired_only=True)
         db.refresh(session)
-    if session.status == "active":
+    if session.status in ("active", "prepared"):
         state = _load_state(session)
         plan_types = [str(q.get("type") or "") for q in (state.plan or [])]
         return CreateProgressOut(
@@ -756,7 +908,16 @@ def get_create_progress(
             settings_applied={
                 "plan_types": plan_types,
                 "question_count": session.question_count,
+                "prepared": session.status == "prepared",
             },
+        )
+    if session.status == "cancelled":
+        return CreateProgressOut(
+            status="failed",
+            progress=0,
+            label="预约已取消",
+            step="cancelled",
+            detail="预约已取消",
         )
     if session.status == "failed":
         return CreateProgressOut(
@@ -768,6 +929,117 @@ def get_create_progress(
         )
     progress, label, step = _read_create_progress(session_id)
     return CreateProgressOut(status="creating", progress=progress, label=label, step=step)
+
+
+@router.post("/session/{session_id}/start")
+def start_prepared_session(
+    session_id: int,
+    background_tasks: BackgroundTasks,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """激活已预约的面试会话，并自动补齐下一场同配置预约。"""
+    session = _get_owned_session(db, session_id, current_user.id)
+    if session.status == "active":
+        return _build_session_view(session, _load_state(session))
+    if session.status != "prepared":
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="预约尚未就绪或已失效")
+    _activate(db, session)
+    try:
+        cfg = json.loads(session.prepare_key or "{}")
+        if not isinstance(cfg, dict):
+            cfg = {}
+    except json.JSONDecodeError:
+        cfg = {}
+    resume = db.get(Resume, session.resume_id)
+    _replenish(
+        db,
+        current_user,
+        resume,
+        {
+            "interview_mode": session.interview_mode,
+            "interview_type": session.interview_type,
+            "question_count": session.question_count,
+            "target_role": session.target_role or "",
+            "target_company": session.target_company or "",
+            "job_description": "",
+            "practice_focus": str(cfg.get("focus") or ""),
+            "dedup_scope": "all",
+            "review_mode": False,
+        },
+        session.prepare_key,
+        background_tasks,
+    )
+    return _build_session_view(session, _load_state(session))
+
+
+@router.get("/prepared")
+def list_prepared_sessions(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    from app.api.resume_versions import list_resume_versions
+
+    rows = db.scalars(
+        select(InterviewSession)
+        .where(
+            InterviewSession.user_id == current_user.id,
+            InterviewSession.prepare_key != "",
+            InterviewSession.status.in_(("creating", "prepared", "failed")),
+        )
+        .order_by(InterviewSession.id.desc())
+        .limit(20)
+    ).all()
+    version_names = {v["id"]: v["name"] for v in list_resume_versions()}
+    items: list[dict] = []
+    for r in rows:
+        if r.status == "creating" and r.creation_deadline and r.creation_deadline <= time.time():
+            fail_creation(db, r.id, expired_only=True)
+            db.refresh(r)
+        try:
+            cfg = json.loads(r.prepare_key or "{}")
+            if not isinstance(cfg, dict):
+                cfg = {}
+        except json.JSONDecodeError:
+            cfg = {}
+        if r.status == "creating":
+            progress, label, _step = _read_create_progress(r.id)
+        elif r.status == "prepared":
+            progress, label = 100, "已就绪"
+        else:
+            progress, label = 0, "准备失败"
+        vid = str(cfg.get("v") or "")
+        items.append(
+            {
+                "session_id": r.id,
+                "status": r.status,
+                "created_at": r.started_at.isoformat() if r.started_at else "",
+                "config": cfg,
+                "version_name": version_names.get(vid, ""),
+                "progress": progress,
+                "label": label,
+            }
+        )
+    return {"items": items}
+
+
+@router.delete("/prepared/{session_id}")
+def cancel_prepared_session(
+    session_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    session = db.get(InterviewSession, session_id)
+    if (
+        session is None
+        or session.user_id != current_user.id
+        or not session.prepare_key
+        or session.status not in ("creating", "prepared", "failed")
+    ):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="预约不存在")
+    session.status = "cancelled"
+    db.commit()
+    return {"cancelled": session_id}
 
 
 def _fallback_score_report() -> dict:
@@ -972,7 +1244,12 @@ def get_history(
     page = max(1, page)
     page_size = min(max(1, page_size), 50)
 
-    stmt = select(InterviewSession).where(InterviewSession.user_id == current_user.id)
+    stmt = (
+        select(InterviewSession)
+        .where(InterviewSession.user_id == current_user.id)
+        .where(InterviewSession.status.notin_(("prepared", "cancelled")))
+        .where(~((InterviewSession.prepare_key != "") & InterviewSession.status.in_(("creating", "failed"))))
+    )
     if status:
         stmt = stmt.where(InterviewSession.status == status)
     if target_role.strip():

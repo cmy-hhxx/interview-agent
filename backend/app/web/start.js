@@ -1,4 +1,5 @@
 import { apiJson, el, ensureTrailingSlash, formatShortDate, showError } from './api.js';
+import { keyOf, loadReservations, renderReservations, startPolling } from './reserve.js';
 
 const STATUS_LABELS = {
   creating: '规划中',
@@ -14,7 +15,35 @@ const state = {
   rounds: 8,
   providers: [],
   llm: null,
+  reservations: [],
 };
+
+function currentConfig() {
+  const customRole = document.getElementById('iv-role-custom').value.trim();
+  const pickedRole = document.getElementById('iv-role-select').value.trim();
+  const focus = document.getElementById('iv-focus-input').value.trim();
+  return {
+    versionId: state.selectedVersion,
+    role: customRole || pickedRole,
+    rounds: state.rounds,
+    focus,
+  };
+}
+
+function syncStartLabel() {
+  const btn = document.getElementById('iv-start-btn');
+  if (!btn) return;
+  const targetKey = keyOf(currentConfig());
+  const ready = state.reservations.some(
+    (item) => item.status === 'prepared' && keyOf({
+      versionId: item.config?.v,
+      role: item.config?.role,
+      rounds: item.config?.n,
+      focus: item.config?.focus,
+    }) === targetKey,
+  );
+  btn.textContent = ready ? '立即开始（已备好）' : '开始语音面试';
+}
 
 function renderVersions(versions) {
   const list = document.getElementById('iv-version-list');
@@ -38,6 +67,7 @@ function renderVersions(versions) {
     li.addEventListener('click', () => {
       state.selectedVersion = v.id;
       renderVersions(state.versions);
+      syncStartLabel();
     });
     list.appendChild(li);
   }
@@ -115,6 +145,41 @@ function applyLlmBadge(llm) {
   syncModelOptions(llm.provider, llm.model);
 }
 
+function applyReservations(items) {
+  state.reservations = items || [];
+  renderReservations(state.reservations, {
+    async onStart(sessionId, reset) {
+      try {
+        await apiJson(`api/interview/session/${sessionId}/start`, { method: 'POST' });
+        window.location.href = `call.html?id=${sessionId}`;
+      } catch (err) {
+        showError(err.message);
+        reset?.();
+      }
+    },
+    async onCancel(sessionId, reset) {
+      try {
+        await apiJson(`api/interview/prepared/${sessionId}`, { method: 'DELETE' });
+        await refreshReservations();
+      } catch (err) {
+        showError(err.message);
+        reset?.();
+      }
+    },
+  });
+  syncStartLabel();
+  return state.reservations.some((r) => r.status === 'creating');
+}
+
+async function refreshReservations() {
+  try {
+    return applyReservations(await loadReservations());
+  } catch (err) {
+    showError(err.message);
+    return false;
+  }
+}
+
 async function pollCreateProgress(sessionId) {
   const box = document.getElementById('iv-progress-box');
   const fill = document.getElementById('iv-progress-fill');
@@ -136,6 +201,19 @@ async function pollCreateProgress(sessionId) {
   throw new Error('规划超时，请稍后再试');
 }
 
+function buildCreateBody(prepare) {
+  const cfg = currentConfig();
+  return {
+    resume_version_id: cfg.versionId,
+    interview_mode: 'full',
+    interview_type: 'full',
+    question_count: cfg.rounds,
+    target_role: cfg.role,
+    practice_focus: cfg.focus,
+    prepare,
+  };
+}
+
 async function handleStartSubmit(event) {
   event.preventDefault();
   if (!state.selectedVersion) {
@@ -144,24 +222,39 @@ async function handleStartSubmit(event) {
   }
   const btn = document.getElementById('iv-start-btn');
   btn.disabled = true;
-  const customRole = document.getElementById('iv-role-custom').value.trim();
-  const pickedRole = document.getElementById('iv-role-select').value.trim();
-  const focus = document.getElementById('iv-focus-input').value.trim();
   try {
     const created = await apiJson('api/interview/session', {
       method: 'POST',
-      body: {
-        resume_version_id: state.selectedVersion,
-        interview_mode: 'full',
-        interview_type: 'full',
-        question_count: state.rounds,
-        target_role: customRole || pickedRole,
-        practice_focus: focus,
-      },
+      body: buildCreateBody(false),
     });
+    if (created.status === 'active') {
+      window.location.href = `call.html?id=${created.session_id}`;
+      return;
+    }
     await pollCreateProgress(created.session_id);
   } catch (err) {
     showError(err.message);
+    btn.disabled = false;
+  }
+}
+
+async function handleReserveClick() {
+  if (!state.selectedVersion) {
+    showError('请先选择一份简历版本');
+    return;
+  }
+  const btn = document.getElementById('iv-reserve-btn');
+  btn.disabled = true;
+  try {
+    await apiJson('api/interview/session', {
+      method: 'POST',
+      body: buildCreateBody(true),
+    });
+    const hasCreating = await refreshReservations();
+    startPolling(refreshReservations, hasCreating);
+  } catch (err) {
+    showError(err.message);
+  } finally {
     btn.disabled = false;
   }
 }
@@ -175,8 +268,13 @@ function bindEvents() {
     for (const node of seg.querySelectorAll('[data-rounds]')) {
       node.setAttribute('aria-checked', node === btn ? 'true' : 'false');
     }
+    syncStartLabel();
   });
+  document.getElementById('iv-role-select').addEventListener('change', syncStartLabel);
+  document.getElementById('iv-role-custom').addEventListener('input', syncStartLabel);
+  document.getElementById('iv-focus-input').addEventListener('input', syncStartLabel);
   document.getElementById('iv-start-form').addEventListener('submit', handleStartSubmit);
+  document.getElementById('iv-reserve-btn').addEventListener('click', handleReserveClick);
 
   const drawer = document.getElementById('iv-settings-drawer');
   const setOpen = (open) => {
@@ -212,17 +310,20 @@ async function init() {
   if (ensureTrailingSlash()) return;
   bindEvents();
   try {
-    const [versionsRes, catalogRes, historyRes, llmRes] = await Promise.all([
+    const [versionsRes, catalogRes, historyRes, llmRes, preparedRes] = await Promise.all([
       apiJson('api/resume-versions'),
       apiJson('api/meta/job-catalog'),
       apiJson('api/interview/history?page=1&page_size=20'),
       apiJson('api/settings/llm'),
+      loadReservations(),
     ]);
     state.versions = versionsRes.versions || [];
     renderVersions(state.versions);
     renderJobCatalog(catalogRes);
     renderHistory(historyRes.items || []);
     applyLlmBadge(llmRes);
+    const hasCreating = applyReservations(preparedRes);
+    startPolling(refreshReservations, hasCreating);
   } catch (err) {
     showError(err.message);
   }

@@ -298,6 +298,10 @@
   gap: var(--sp-3);
 }
 
+.iv-seg > .iv-btn {
+  flex: 1;
+}
+
 .iv-seg-btn {
   flex: 1;
   min-width: 5.5rem;
@@ -358,7 +362,10 @@
 .iv-history-actions {
   display: flex;
   flex: none;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
+  gap: var(--sp-3);
 }
 
 .iv-empty {

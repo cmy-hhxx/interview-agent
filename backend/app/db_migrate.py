@@ -50,6 +50,12 @@ def ensure_schema() -> None:
             "target_company",
             "target_company VARCHAR(128) DEFAULT ''",
         )
+        _add_column(
+            conn,
+            "interview_sessions",
+            "prepare_key",
+            "prepare_key VARCHAR(255) DEFAULT ''",
+        )
         _add_column(conn, "resumes", "deleted_at", "deleted_at TIMESTAMP")
         conn.execute(text("DROP INDEX IF EXISTS uq_resumes_active_sample_user"))
         _drop_column(conn, "resumes", "is_sample")
