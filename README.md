@@ -24,7 +24,7 @@ cd backend
 或在工作区根目录运行：
 
 ```bash
-python 2_run_interview.py
+python serve.py --open interview
 ```
 
 ### Docker Compose
